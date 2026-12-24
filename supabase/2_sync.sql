@@ -11,7 +11,7 @@ begin
   return nba.ingest(r.content::jsonb);
 end $$;
 
--- Каждую минуту: идущие матчи. Раз в 5 минут: все ближайшие дни и дни нерассчитанных ставок.
+-- Каждые 20 секунд: идущие матчи и проверка лайв-ставок. Раз в 5 минут: все ближайшие дни и дни нерассчитанных ставок.
 create or replace function nba.sync() returns text language plpgsql set search_path = '' as $$
 declare d text; ok text[] := '{}'; err text; is_full boolean; days text[];
 begin
@@ -32,12 +32,13 @@ begin
       last_sync = case when cardinality(ok) > 0 then clock_timestamp() else last_sync end,
       last_full = case when is_full and err is null then clock_timestamp() else last_full end;
   end if;
+  perform nba.confirm();
   perform nba.settle(ok);
   return format('дней загружено: %s, ошибка: %s', cardinality(ok), coalesce(err, 'нет'));
 end $$;
 revoke all on function nba.fetch_day(text), nba.sync() from public;
 
-select cron.schedule('nba-sync', '* * * * *', 'select nba.sync()');
+select cron.schedule('nba-sync', '20 seconds', 'select nba.sync()');
 select cron.schedule('nba-clean', '17 4 * * *', $$delete from cron.job_run_details where end_time < now() - interval '2 days'$$);
 
 select nba.sync();

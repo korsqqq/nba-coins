@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { $, esc, euro, odd, pickLabel, totalOdds, plural } from './format.js';
+import { $, esc, euro, odd, pickLabel, totalOdds, plural, canBet } from './format.js';
 import { gamesView } from './views/games.js';
 import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
@@ -70,26 +70,37 @@ function openSheet(mode, html, submit) {
     catch (err) { toast(err.message); btn.disabled = false; await load(); }
   };
 }
+const isLive = () => ui.picks.some((p) => p.live);
+let refreshSlip = () => {};
 function betSheet() {
   const max = Math.floor(S.me.balance / 100), n = ui.picks.length;
   if (!n) return hideSheet();
   if (max < 1) { closeSheet(); render(); return toast('На балансе нет денег'); }
   const scroll = $('.slip', sheet)?.scrollTop ?? 0;
   ui.key = newKey(); // новый состав купона, новая попытка
-  const total = totalOdds(ui.picks), old = $('input', sheet)?.value;
+  const live = isLive(), old = $('input', sheet)?.value;
   const legs = ui.picks.map((p) => {
     const g = S.games.find((x) => x.id === p.gameId);
-    return `<li><div><b>${esc(pickLabel(p, g))}</b><small>${esc(g.home.name)} – ${esc(g.away.name)}</small></div><b class="num">${odd(p.odds)}</b><button type="button" class="link" data-drop="${esc(p.gameId)}" aria-label="Убрать ${esc(pickLabel(p, g))}">✕</button></li>`;
+    return `<li data-leg="${esc(p.gameId)}"><div><b>${esc(pickLabel(p, g))}</b><small>${esc(g.home.name)} – ${esc(g.away.name)}</small></div><b class="num">${odd(p.odds)}</b><button type="button" class="link" data-drop="${esc(p.gameId)}" aria-label="Убрать ${esc(pickLabel(p, g))}">✕</button></li>`;
   }).join('');
-  openSheet('bet', `<div class="what"><b>${n > 1 ? `Экспресс, ${n} ${plural(n, 'событие', 'события', 'событий')}` : 'Ординар'}</b><span>${n > 1 ? 'Должны зайти все события' : 'Добавь ещё матч, и получится экспресс'}</span></div>
+  openSheet('bet', `<div class="what"><b>${n > 1 ? `Экспресс, ${n} ${plural(n, 'событие', 'события', 'событий')}` : live ? 'Лайв' : 'Ординар'}</b><span>${n > 1 ? 'Должны зайти все события' : live ? 'Примем по текущему кэфу после проверки счёта, обычно до минуты' : 'Добавь ещё матч, и получится экспресс'}</span></div>
     <ul class="slip">${legs}</ul>
     <div class="row"><input class="num" type="number" inputmode="numeric" min="1" max="${max}" step="1" required aria-label="Сумма ставки в евро" placeholder="Сумма" value="${esc(old ?? ui.stake ?? '')}">
     ${[5, 10, 25].filter((v) => v < max).map((v) => `<button type="button" class="chip" data-amt="${v}">${v} €</button>`).join('')}<button type="button" class="chip" data-amt="${max}">Всё</button></div>
-    <div class="row between"><span>Кэф <b class="num">${odd(total)}</b>, выплата <b class="num" id="win"></b></span><button class="primary">Поставить</button></div>`,
-  async () => [await api.bet({ key: ui.key, legs: ui.picks, stake: Number(input.value) }), n > 1 ? 'Экспресс принят' : 'Ставка принята']);
+    <div class="row between"><span>Кэф <b class="num" id="kef"></b>, выплата <b class="num" id="win"></b></span><button class="primary">Поставить</button></div>`,
+  async () => [await api.bet({ key: ui.key, legs: ui.picks, stake: Number(input.value) }), n > 1 ? 'Экспресс принят' : live ? 'Проверяем счёт, ставка скоро подтвердится' : 'Ставка принята']);
   const input = $('input', sheet);
-  const update = () => { const v = Number(input.value); ui.stake = v || null; $('#win').textContent = Number.isInteger(v) && v > 0 ? euro(v * total) : '–'; };
+  const update = () => { const v = Number(input.value), total = totalOdds(ui.picks); $('#kef').textContent = odd(total); ui.stake = v || null; $('#win').textContent = Number.isInteger(v) && v > 0 ? euro(v * total) : '–'; };
   input.oninput = update; update();
+  // меняем только числа, чтобы не сбивать ввод суммы
+  refreshSlip = () => {
+    for (const p of ui.picks) {
+      const li = sheet.querySelector(`[data-leg="${CSS.escape(p.gameId)}"]`), g = S.games.find((x) => x.id === p.gameId);
+      li.querySelector('div b').textContent = pickLabel(p, g);
+      li.querySelector(':scope > b').textContent = odd(p.odds);
+    }
+    update();
+  };
   $('.slip', sheet).scrollTop = scroll;
   sheet.querySelectorAll('[data-amt]').forEach((b) => { b.onclick = () => { input.value = b.dataset.amt; update(); }; });
   sheet.querySelectorAll('[data-drop]').forEach((b) => { b.onclick = () => { ui.picks = ui.picks.filter((p) => p.gameId !== b.dataset.drop); if (!ui.picks.length) closeSheet(); render(); betSheet(); }; });
@@ -104,16 +115,18 @@ function topupSheet() {
 // линия обновилась: купон не должен молча держать старые коэффициенты
 function syncPicks() {
   if (!ui.picks.length) return;
-  let closed = 0, moved = 0;
+  let closed = 0, moved = 0, lines = 0;
   ui.picks = ui.picks.filter((p) => {
     const g = S.games.find((x) => x.id === p.gameId), o = g?.odds?.[p.market]?.[p.side];
-    if (!o || g.start <= Date.now()) { closed++; return false; }
-    if (o.odds !== p.odds || o.line !== p.line) { Object.assign(p, { odds: o.odds, line: o.line }); moved++; }
+    if (!o || !canBet(g) || Boolean(g.odds.live) !== p.live) { closed++; return false; }
+    if (o.odds !== p.odds || o.line !== p.line) { if (o.line !== p.line) lines++; Object.assign(p, { odds: o.odds, line: o.line }); moved++; }
     return true;
   });
   if (!closed && !moved) return;
-  toast(closed ? 'Приём на одно из событий закрыт, оно убрано из купона' : 'Коэффициент обновился');
-  if (!ui.picks.length) closeSheet(); else if (sheetMode === 'bet') betSheet();
+  if (closed) toast(ui.picks.length ? 'Приём на одно из событий закрыт, оно убрано из купона' : 'Приём на эту ставку закрыт');
+  else if (lines) toast('Линия изменилась, проверь купон');
+  else if (!isLive()) toast('Коэффициент обновился');
+  if (!ui.picks.length) closeSheet(); else if (sheetMode === 'bet') closed ? betSheet() : refreshSlip();
 }
 
 app.addEventListener('click', async (e) => {
@@ -128,11 +141,14 @@ app.addEventListener('click', async (e) => {
     const i = set.indexOf(':'); ui[set.slice(0, i)] = set.slice(i + 1); render();
   } else if (pick) {
     const [gameId, market, side] = pick.split('|');
-    const o = S.games.find((g) => g.id === gameId)?.odds?.[market]?.[side];
+    const g = S.games.find((x) => x.id === gameId), o = canBet(g) ? g.odds[market]?.[side] : null, live = Boolean(g?.odds?.live);
     const i = ui.picks.findIndex((p) => p.gameId === gameId), same = i >= 0 && ui.picks[i].market === market && ui.picks[i].side === side;
-    const next = { gameId, market, side, odds: o?.odds, line: o?.line };
+    const next = { gameId, market, side, odds: o?.odds, line: o?.line, live };
     if (same || !o) ui.picks = ui.picks.filter((p) => p.gameId !== gameId);
-    else if (i >= 0) ui.picks[i] = next; // с одного матча только одно событие
+    else if (live || isLive()) { // лайв только ординаром
+      if (ui.picks.length && i < 0) toast('Лайв ставится отдельно, купон начат заново');
+      ui.picks = [next];
+    } else if (i >= 0) ui.picks[i] = next; // с одного матча только одно событие
     else if (ui.picks.length >= MAX_LEGS) return toast(`В экспрессе может быть не больше ${MAX_LEGS} событий`);
     else ui.picks.push(next);
     if (!ui.picks.length) closeSheet();
@@ -143,10 +159,21 @@ app.addEventListener('click', async (e) => {
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => S && VIEWS[ui.tab][2]?.(S, ui, app), 150); });
 
+// сообщить, чем закончилась проверка моей лайв-ставки
+function announce(before) {
+  for (const old of before?.bets ?? []) {
+    if (old.status !== 'check' || old.user_id !== S.me.id) continue;
+    const now = S.bets.find((b) => b.id === old.id);
+    if (now?.status === 'void') toast('Лайв-ставка отменена: счёт изменился. Деньги вернулись');
+    else if (now && now.status !== 'check') toast('Лайв-ставка принята');
+  }
+}
 async function load() {
   if (!api.signedIn()) { S = null; if (!$('.auth')) renderAuth(); return; }
   try {
+    const before = S;
     S = await api.state();
+    announce(before);
     syncPicks();
     if (sheetMode === 'topup' && !canTopup()) closeSheet();
     render();
@@ -159,5 +186,12 @@ async function load() {
   }
 }
 load();
-setInterval(() => { if (S && !document.hidden) load(); }, 30e3);
+// во время матчей и проверки лайва обновляемся чаще
+let lastLoad = 0;
+setInterval(() => {
+  if (!S || document.hidden) return;
+  const fast = S.games.some((g) => g.state === 'in') || S.bets.some((b) => b.status === 'check');
+  if (Date.now() - lastLoad < (fast ? 10e3 : 30e3)) return;
+  lastLoad = Date.now(); load();
+}, 2e3);
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) load(); });

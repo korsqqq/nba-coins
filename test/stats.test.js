@@ -15,7 +15,7 @@ test('итоги, серии и разбивка', () => {
   assert.deepEqual([s.streak, s.bestStreak], [-1, 2]);
   assert.deepEqual(s.curve.map((p) => p.profit), [1000, 1500, -500]);
   assert.deepEqual([s.best.id, s.worst.id], [1, 3]);
-  assert.deepEqual(s.markets.map((m) => m.profit), [-1000, 0, 500, 0]);
+  assert.deepEqual(s.markets.map((m) => m.profit), [-1000, 0, 500, 0, 0]);
   assert.deepEqual(s.odds.map((o) => o.count), [0, 1, 1, 1, 0]);
   assert.deepEqual(s.teams.map((t) => t.name), ['Knicks', 'Spurs']);
 });
@@ -26,7 +26,12 @@ test('период и пустой список', () => {
 });
 test('экспресс считается отдельно и не попадает в команды', () => {
   const s = playerStats({ id: 1 }, [bet(1, 'won', 10, 1200, { n: 3 }), bet(2, 'lost', 5, 180)]);
-  assert.deepEqual(s.markets.map((m) => m.count), [1, 0, 0, 1]);
+  assert.deepEqual(s.markets.map((m) => m.count), [1, 0, 0, 1, 0]);
   assert.equal(s.odds[4].profit, 11000);
   assert.deepEqual(s.teams.map((t) => [t.name, t.count]), [['Knicks', 1]]);
+});
+test('лайв: отдельная строка, отменённые не считаются, проверяемые в активных', () => {
+  const s = playerStats({ id: 1 }, [bet(1, 'won', 10, 200, { live: true }), bet(2, 'void', 30, 200, { live: true, payout: 3000 }), bet(3, 'check', 7, 200, { live: true, settled: null })]);
+  assert.deepEqual([s.count, s.push, s.profit, s.inPlay, s.pending], [1, 0, 1000, 700, 1]);
+  assert.equal(s.markets[4].count, 1);
 });

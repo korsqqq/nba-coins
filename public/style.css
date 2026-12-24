@@ -50,7 +50,7 @@ header { display: flex; align-items: center; gap: 20px; padding: 16px 0; }
 .mid b { display: block; font-size: 28px; line-height: 1.15; }
 .mid span { font-size: 13px; color: var(--muted); }
 .mid .live { color: var(--bad); font-weight: 700; margin-right: 6px; }
-.markets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 20px; }
+.markets { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 8px; margin-top: 20px; }
 .markets h3 { font-size: 13px; font-weight: 400; color: var(--muted); text-align: center; margin-bottom: 6px; }
 .odd { display: flex; justify-content: space-between; align-items: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 10px; background: var(--raised); border-radius: 10px; }
 .odd + .odd { margin-top: 6px; }
@@ -91,6 +91,7 @@ header { display: flex; align-items: center; gap: 20px; padding: 16px 0; }
 .board .who b { display: block; color: #fff; font-size: 16px; }
 .board .end b { font-size: 18px; }
 .board .end b:not(.good, .bad) { color: #fff; }
+.tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: var(--bad); color: #0b0e24 !important; font-size: 12px !important; font-weight: 700; }
 .form { display: inline-flex; gap: 4px; margin-top: 4px; vertical-align: middle; }
 .form i { font-style: normal; font-size: 11px; font-weight: 700; line-height: 18px; width: 18px; border-radius: 5px; text-align: center; color: #0b0e24; background: var(--bad); }
 .form .won { background: var(--good); }

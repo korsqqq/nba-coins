@@ -1,6 +1,6 @@
-import { esc, line, odd, time, day, pickLabel, betResult, legMark, dot } from '../format.js';
+import { esc, line, odd, time, day, pickLabel, betResult, legMark, dot, canBet } from '../format.js';
 
-const isOpen = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
+const soon = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
 
 function button(g, picks, market, side, label) {
   const on = picks.some((p) => p.gameId === g.id && p.market === market && p.side === side);
@@ -11,7 +11,7 @@ function markets(g, picks) {
   if (o.ml) m.push(['Победитель', button(g, picks, 'ml', 'home', g.home.abbr) + button(g, picks, 'ml', 'away', g.away.abbr)]);
   if (o.spread) m.push(['Фора', button(g, picks, 'spread', 'home', `${g.home.abbr} ${line(o.spread.home.line)}`) + button(g, picks, 'spread', 'away', `${g.away.abbr} ${line(o.spread.away.line)}`)]);
   if (o.total) m.push(['Тотал', button(g, picks, 'total', 'over', `Б ${o.total.over.line}`) + button(g, picks, 'total', 'under', `М ${o.total.under.line}`)]);
-  return `<div class="markets">${m.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>`;
+  return `<div class="markets" style="--n:${m.length}">${m.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>`;
 }
 function card(S, g, picks) {
   const played = g.state !== 'pre' && g.home.score !== null;
@@ -23,7 +23,8 @@ function card(S, g, picks) {
   const color = (w) => (/^[0-9a-f]{6}$/i.test(g[w].color ?? '') ? `#${g[w].color}` : 'transparent');
   return `<article class="card game" style="--home:${color('home')};--away:${color('away')}">
     <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
-    ${isOpen(g) ? (g.odds ? markets(g, picks) : '<p class="note">Коэффициенты появятся ближе к матчу</p>') : ''}
+    ${canBet(g) ? markets(g, picks) + (g.odds.live ? '<p class="note">Расчётные кэфы по счёту и времени, не букмекерские</p>' : '')
+      : soon(g) ? '<p class="note">Коэффициенты появятся ближе к матчу</p>' : g.state === 'in' ? '<p class="note">Приём лайва закрыт</p>' : ''}
     ${bets.length ? `<ul class="mini">${bets.map(({ b, l }) => `<li>${dot(S, b.user_id)}<span>${esc(b.user)}: ${esc(pickLabel(l, g))}, ${b.legs.length > 1 ? 'в экспрессе' : `${b.stake} € × ${odd(b.odds)}`}</span>${b.legs.length > 1 ? legMark(l) : betResult(b)}</li>`).join('')}</ul>` : ''}</article>`;
 }
 function byDay(S, list, picks) {
@@ -33,8 +34,10 @@ function byDay(S, list, picks) {
 }
 export function gamesView(S, ui) {
   const past = ui.games === 'past';
-  const list = past ? S.games.filter((g) => g.state === 'post').reverse() : S.games.filter((g) => g.state !== 'post');
+  const live = past ? [] : S.games.filter((g) => g.state === 'in');
+  const list = past ? S.games.filter((g) => g.state === 'post').reverse() : S.games.filter((g) => g.state === 'pre');
   const seg = [['next', 'Ближайшие'], ['past', 'Сыгранные']];
   return `<div class="segment" role="group" aria-label="Какие матчи показать">${seg.map(([k, n]) => `<button data-set="games:${k}" aria-pressed="${ui.games === k}">${n}</button>`).join('')}</div>
-    ${byDay(S, list, ui.picks) || `<p class="empty">${past ? 'За последние полтора дня матчей не было.' : 'Ближайших матчей пока нет.'}</p>`}`;
+    ${live.length ? `<h2>Идут сейчас</h2><div class="grid">${live.map((g) => card(S, g, ui.picks)).join('')}</div>` : ''}
+    ${byDay(S, list, ui.picks) || live.length ? byDay(S, list, ui.picks) : `<p class="empty">${past ? 'За последние полтора дня матчей не было.' : 'Ближайших матчей пока нет.'}</p>`}`;
 }

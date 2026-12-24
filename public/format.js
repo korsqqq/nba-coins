@@ -29,4 +29,8 @@ export const colorOf = (S, id) => COLORS[S.users.findIndex((u) => u.id === id)] 
 export const dot = (S, id) => `<i class="key" style="background:${colorOf(S, id)}"></i>`;
 export const betResult = (b) => (b.status === 'won' ? `<b class="good num">✓ ${euro(b.payout - b.stake * 100, true)}</b>`
   : b.status === 'lost' ? `<b class="bad num">✕ ${euro(-b.stake * 100)}</b>`
-  : b.status === 'push' ? '<b>↺ Возврат</b>' : '<b class="wait">Ждём результат</b>');
+  : b.status === 'push' ? '<b>↺ Возврат</b>' : b.status === 'void' ? '<b>↺ Отменена, деньги вернулись</b>'
+  : b.status === 'check' ? '<b class="wait">Проверяем счёт…</b>' : '<b class="wait">Ждём результат</b>');
+// можно ли сейчас ставить на матч: до начала по линии букмекера, во время игры по расчётной
+export const canBet = (g) => Boolean(g?.odds) && (g.odds.live ? g.state === 'in' : g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED');
+export const liveTag = '<span class="tag">Лайв</span>';

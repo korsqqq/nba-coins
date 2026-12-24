@@ -14,15 +14,16 @@ export function totals(bets) {
   };
 }
 
-const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал'], ['express', 'Экспресс']];
+const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал'], ['express', 'Экспресс'], ['live', 'Лайв']];
 // тип купона: рынок единственного события или экспресс
-const kind = (b) => (b.legs.length > 1 ? 'express' : b.legs[0].market);
+const kind = (b) => (b.live ? 'live' : b.legs.length > 1 ? 'express' : b.legs[0].market);
+const isOpen = (b) => b.status === 'pending' || b.status === 'check';
 const ODDS = [['до 1.50', 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['3.00–9.99', 300, 1000], ['от 10.00', 1000, Infinity]];
 
 export function playerStats(u, bets, since = 0) {
   const mine = bets.filter((b) => b.user_id === u.id);
-  const open = mine.filter((b) => b.status === 'pending');
-  const done = mine.filter((b) => b.status !== 'pending' && b.settled >= since).sort((a, b) => a.settled - b.settled || a.id - b.id);
+  const open = mine.filter(isOpen);
+  const done = mine.filter((b) => !isOpen(b) && b.status !== 'void' && b.settled >= since).sort((a, b) => a.settled - b.settled || a.id - b.id);
   const decided = done.filter((b) => b.status !== 'push');
 
   let run = 0, streak = 0, bestStreak = 0;
@@ -35,8 +36,9 @@ export function playerStats(u, bets, since = 0) {
   const byProfit = [...decided].sort((a, b) => gain(b) - gain(a));
   const teams = new Map();
   for (const b of decided) {
-    if (kind(b) === 'total' || kind(b) === 'express') continue;
-    const [l] = b.legs, name = l.game[l.side].name;
+    const [l] = b.legs;
+    if (b.legs.length > 1 || l.market === 'total') continue;
+    const name = l.game[l.side].name;
     teams.set(name, [...(teams.get(name) ?? []), b]);
   }
   const group = (name, list) => ({ name, ...totals(list) });

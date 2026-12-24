@@ -1,4 +1,5 @@
 import { esc, line, odd, time, day, pickLabel, betResult, legMark, dot, canBet } from '../format.js';
+import { teamId } from '../nba.js';
 
 const soon = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
 
@@ -15,8 +16,8 @@ function markets(g, picks) {
 }
 function card(S, g, picks) {
   const played = g.state !== 'pre' && g.home.score !== null;
-  const team = (w, o) => `<div class="team${g.completed && g[w].score < g[o].score ? ' lose' : ''}">
-    ${g[w].logo ? `<img src="${esc(g[w].logo)}" alt="" width="48" height="48" decoding="sync">` : ''}<span>${esc(g[w].name)}</span></div>`;
+  const team = (w, o) => { const id = teamId(g[w].abbr), tag = id ? 'button' : 'div'; return `<${tag} class="team${g.completed && g[w].score < g[o].score ? ' lose' : ''}"${id ? ` data-team="${id}" title="Травмы и последние матчи"` : ''}>
+    ${g[w].logo ? `<img src="${esc(g[w].logo)}" alt="" width="48" height="48" decoding="sync">` : ''}<span>${esc(g[w].name)}${id ? '<i aria-hidden="true"> ›</i>' : ''}</span></${tag}>`; };
   const label = g.state === 'in' ? `<span class="live">Идёт</span>${esc(g.detail)}` : g.completed ? 'Завершён'
     : g.status === 'STATUS_POSTPONED' ? 'Перенесён' : g.status.startsWith('STATUS_CANCEL') ? 'Отменён' : 'Начало';
   const bets = S.bets.flatMap((b) => b.legs.filter((l) => l.game_id === g.id).map((l) => ({ b, l })));

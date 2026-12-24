@@ -3,8 +3,10 @@ import { $, esc, euro, odd, pickLabel, totalOdds, plural, canBet } from './forma
 import { gamesView } from './views/games.js';
 import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
+import { tableView, tableMounted } from './views/table.js';
+import { openTeam } from './views/team.js';
 
-const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], stats: ['Статистика', statsView, statsMounted] };
+const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted] };
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
 const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', player: null, picks: [], stake: null, key: null };
@@ -132,7 +134,7 @@ function syncPicks() {
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !S) return;
-  const { tab, set, pick } = b.dataset;
+  const { tab, set, pick, team } = b.dataset;
   if (tab && tab !== ui.tab) {
     const keys = Object.keys(VIEWS), dir = Math.sign(keys.indexOf(tab) - keys.indexOf(ui.tab));
     ui.tab = tab; hideSheet(); render(dir); scrollTo(0, 0);
@@ -153,7 +155,8 @@ app.addEventListener('click', async (e) => {
     else ui.picks.push(next);
     if (!ui.picks.length) closeSheet();
     render(); betSheet();
-  } else if ('topup' in b.dataset) topupSheet();
+  } else if (team) openTeam(team);
+  else if ('topup' in b.dataset) topupSheet();
   else if ('out' in b.dataset) { S = null; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }
 });
 let resizeTimer;

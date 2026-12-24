@@ -1,6 +1,6 @@
 // Справка о командах: таблица, травмы, матчи. Браузер берёт её прямо у ESPN, ключ не нужен.
 // На ставки и деньги эти данные не влияют, всё важное проверяет база.
-const HOST = 'https://site.api.espn.com/apis/';
+const HOST = 'https://site.api.espn.com/apis/', WEB = 'https://site.web.api.espn.com/apis/';
 const IDS = { ATL: 1, BOS: 2, BKN: 17, CHA: 30, CHI: 4, CLE: 5, DAL: 6, DEN: 7, DET: 8, GS: 9, HOU: 10, IND: 11, LAC: 12, LAL: 13, MEM: 29, MIA: 14,
   MIL: 15, MIN: 16, NO: 3, NY: 18, OKC: 25, ORL: 19, PHI: 20, PHX: 21, POR: 22, SAC: 23, SA: 24, TOR: 28, UTAH: 26, WSH: 27 };
 export const teamId = (abbr) => (IDS[abbr] ? String(IDS[abbr]) : null);
@@ -28,7 +28,7 @@ export function parseInjuries(j) {
     name: j.team?.displayName ?? null, color: /^[0-9a-f]{6}$/i.test(j.team?.color ?? '') ? j.team.color : null, logo: j.team?.logo ?? null,
     list: (j.injuries ?? []).flatMap((x) => (x.injuries ? x.injuries : x)).filter((x) => x.athlete).map((x) => {
       const d = x.details ?? {}, back = d.returnDate ? new Date(`${d.returnDate}T12:00:00`).getTime() : null;
-      return { player: x.athlete.displayName, status: STATUS[x.status] ?? x.status, out: x.status === 'Out' || x.status === 'Suspension', season: d.fantasyStatus?.description === 'OFS',
+      return { id: x.athlete.headshot?.href?.match(/(\d+)\.png/)?.[1] ?? x.athlete.links?.[0]?.href?.match(/\/id\/(\d+)/)?.[1] ?? null, player: x.athlete.displayName, status: STATUS[x.status] ?? x.status, out: x.status === 'Out' || x.status === 'Suspension', season: d.fantasyStatus?.description === 'OFS',
         part: d.type ? (PART[d.type] ?? d.type) + ({ Left: ' слева', Right: ' справа' }[d.side] ?? '') : null, back, updated: Date.parse(x.date) };
     }).sort((a, b) => b.out - a.out || b.updated - a.updated),
   };
@@ -45,11 +45,47 @@ export function parseSchedule(j, id) {
   return { last, next: games.filter((g) => g.state === 'pre').slice(0, 3), scored: avg('us'), allowed: avg('them') };
 }
 
+const POS = { G: 'Защитник', F: 'Форвард', C: 'Центровой' };
+const COUNTRY = { USA: 'США', Canada: 'Канада', France: 'Франция', Germany: 'Германия', Spain: 'Испания', Serbia: 'Сербия', Slovenia: 'Словения', Croatia: 'Хорватия', Greece: 'Греция', Turkey: 'Турция', Türkiye: 'Турция', Turkiye: 'Турция',
+  Lithuania: 'Литва', Latvia: 'Латвия', Estonia: 'Эстония', Ukraine: 'Украина', Russia: 'Россия', Georgia: 'Грузия', Israel: 'Израиль', Italy: 'Италия', Poland: 'Польша', Portugal: 'Португалия', Switzerland: 'Швейцария', Austria: 'Австрия',
+  Belgium: 'Бельгия', Netherlands: 'Нидерланды', England: 'Англия', 'United Kingdom': 'Великобритания', Sweden: 'Швеция', Finland: 'Финляндия', Denmark: 'Дания', Montenegro: 'Черногория', 'Bosnia and Herzegovina': 'Босния и Герцеговина', 'Bosnia & Herzegovina': 'Босния и Герцеговина',
+  'Czech Republic': 'Чехия', Australia: 'Австралия', 'New Zealand': 'Новая Зеландия', Japan: 'Япония', China: 'Китай', 'South Korea': 'Южная Корея', Lebanon: 'Ливан', Brazil: 'Бразилия', Argentina: 'Аргентина', Mexico: 'Мексика', Bahamas: 'Багамы', 'The Bahamas': 'Багамы',
+  'Dominican Republic': 'Доминикана', 'Puerto Rico': 'Пуэрто-Рико', Jamaica: 'Ямайка', Nicaragua: 'Никарагуа', Haiti: 'Гаити', Nigeria: 'Нигерия', Cameroon: 'Камерун', Senegal: 'Сенегал', Mali: 'Мали', Sudan: 'Судан', 'South Sudan': 'Южный Судан', Egypt: 'Египет', Angola: 'Ангола',
+  Congo: 'Конго', 'DR Congo': 'ДР Конго', 'Democratic Republic of the Congo': 'ДР Конго', 'Democratic Republic of Congo': 'ДР Конго', Gabon: 'Габон', Guinea: 'Гвинея', Ghana: 'Гана', Kenya: 'Кения', Tanzania: 'Танзания' };
+// уменьшенное фото: полный файл в десятки раз тяжелее
+export const photo = (id, w = 120) => `https://a.espncdn.com/combiner/i?img=/i/headshots/nba/players/full/${id}.png&w=${w}&h=${Math.round(w * 0.73)}`;
+
+export function parseRoster(j) {
+  return {
+    coach: j.coach?.[0] ? `${j.coach[0].firstName} ${j.coach[0].lastName}` : null,
+    players: j.athletes.map((a) => ({
+      id: String(a.id), name: a.displayName, number: a.jersey ?? null, pos: a.position?.abbreviation ?? null, role: POS[a.position?.abbreviation] ?? a.position?.displayName ?? null,
+      born: a.dateOfBirth ? Date.parse(a.dateOfBirth) : null, age: a.age ?? null, cm: a.height ? Math.round(a.height * 2.54) : null, kg: a.weight ? Math.round(a.weight * 0.4536) : null,
+      place: a.birthPlace ? [a.birthPlace.city, COUNTRY[a.birthPlace.country] ?? a.birthPlace.country].filter(Boolean).join(', ') || null : null,
+      college: a.college?.name ?? null, debut: a.debutYear ?? null, salary: a.contract?.salary || null,
+    })).sort((a, b) => 'GFC'.indexOf(a.pos) - 'GFC'.indexOf(b.pos) || a.name.localeCompare(b.name)),
+  };
+}
+const SPLIT = { 'Regular Season': 'Сезон', Postseason: 'Плей-офф', Playoffs: 'Плей-офф', Career: 'Карьера' };
+export function parsePlayer(j) {
+  const st = j.statistics, pick = (names, row) => Object.fromEntries(names.map((n, i) => [n, row[i]]));
+  const log = j.gameLog?.statistics?.[0];
+  return {
+    splits: (st?.splits ?? []).map((x) => ({ name: SPLIT[x.displayName] ?? x.displayName, ...pick(st.names, x.stats) })),
+    games: (log?.events ?? []).flatMap((x) => {
+      const e = j.gameLog.events?.[x.eventId];
+      if (!e) return [];
+      const home = String(e.homeTeamId) === String(e.team?.id), us = home ? e.homeTeamScore : e.awayTeamScore, them = home ? e.awayTeamScore : e.homeTeamScore;
+      return [{ start: Date.parse(e.gameDate), opp: e.opponent?.abbreviation ?? '', home, us, them, won: e.gameResult === 'W', ...pick(log.names, x.stats) }];
+    }).sort((a, b) => b.start - a.start),
+  };
+}
+
 const cache = new Map();
-function get(path, parse, minutes) {
+function get(path, parse, minutes, host = HOST) {
   const old = cache.get(path);
   if (old && Date.now() - old.at < minutes * 60e3) return old.data;
-  const data = fetch(HOST + path, { signal: AbortSignal.timeout(15e3) }).then((r) => { if (!r.ok) throw new Error(`ESPN ответил ${r.status}`); return r.json(); }).then(parse);
+  const data = fetch(host + path, { signal: AbortSignal.timeout(15e3) }).then((r) => { if (!r.ok) throw new Error(`ESPN ответил ${r.status}`); return r.json(); }).then(parse);
   cache.set(path, { at: Date.now(), data });
   data.catch(() => cache.delete(path)); // ошибку не запоминаем
   return data;
@@ -58,5 +94,7 @@ const NBA = 'site/v2/sports/basketball/nba/';
 export const nba = {
   standings: () => get('v2/sports/basketball/nba/standings', parseStandings, 5),
   injuries: (id) => get(`${NBA}injuries?team=${id}`, parseInjuries, 5),
+  roster: (id) => get(`${NBA}teams/${id}/roster`, parseRoster, 30),
+  player: (id) => get(`common/v3/sports/basketball/nba/athletes/${id}/overview`, parsePlayer, 5, WEB),
   schedule: (id) => get(`${NBA}teams/${id}/schedule`, (j) => parseSchedule(j, id), 5),
 };

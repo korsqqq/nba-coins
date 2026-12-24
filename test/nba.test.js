@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStandings, parseInjuries, parseSchedule, teamId } from '../public/nba.js';
+import { parseStandings, parseInjuries, parseSchedule, parseRoster, parsePlayer, teamId } from '../public/nba.js';
 
 test('таблица: порядок конференций и мест', () => {
   const team = (id, seed) => ({ team: { id, shortDisplayName: `T${id}`, abbreviation: 'X', logos: [] }, stats: [['playoffseed', seed], ['wins', '5'], ['losses', '27'], ['streak', 'L9'], ['differential', '-10.7'], ['total', '5-27']].map(([type, displayValue]) => ({ type, displayValue })) });
@@ -25,4 +25,18 @@ test('матчи: счёт с точки зрения команды, после
   assert.deepEqual([r.scored, r.allowed, r.next.length], [98, 92, 1]);
   assert.equal(teamId('NY'), '18');
   assert.equal(teamId('EAST'), null);
+});
+test('состав: метры и килограммы, порядок, пустые поля', () => {
+  const r = parseRoster({ coach: [{ firstName: 'Mike', lastName: 'Brown' }], athletes: [{ id: 2, displayName: 'B', position: { abbreviation: 'C' } },
+    { id: 1, displayName: 'A', jersey: '11', height: 74, weight: 190, age: 30, position: { abbreviation: 'G' }, birthPlace: { city: 'Riga', country: 'Latvia' }, contract: { salary: 0 } }] });
+  assert.deepEqual(r.players.map((p) => p.id), ['1', '2']);
+  assert.deepEqual([r.players[0].cm, r.players[0].kg, r.players[0].place, r.players[0].role, r.players[0].salary], [188, 86, 'Riga, Латвия', 'Защитник', null]);
+  assert.deepEqual([r.players[1].cm, r.players[1].born, r.players[1].place, r.coach], [null, null, null, 'Mike Brown']);
+});
+test('игрок: средние, последние игры, новичок без статистики', () => {
+  const r = parsePlayer({ statistics: { names: ['gamesPlayed', 'avgPoints'], splits: [{ displayName: 'Regular Season', stats: ['29', '25.5'] }] },
+    gameLog: { statistics: [{ names: ['minutes', 'points'], events: [{ eventId: '7', stats: ['38', '29'] }, { eventId: 'нет', stats: [] }] }], events: { 7: { gameDate: '2026-12-13T01:30:00Z', homeTeamId: '14', awayTeamId: '18', homeTeamScore: '104', awayTeamScore: '98', gameResult: 'L', team: { id: '18' }, opponent: { abbreviation: 'MIA' } } } } });
+  assert.deepEqual([r.splits[0].name, r.splits[0].avgPoints], ['Сезон', '25.5']);
+  assert.deepEqual(r.games.map((g) => [g.opp, g.home, g.us, g.them, g.won, g.points]), [['MIA', false, '98', '104', false, '29']]);
+  assert.deepEqual(parsePlayer({}), { splits: [], games: [] });
 });

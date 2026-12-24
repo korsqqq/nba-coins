@@ -192,6 +192,21 @@ dialog::backdrop { background: #070918b3; }
 .inside > .link { padding: 12px 14px 4px; }
 .inside .list { padding: 0 14px; }
 
+.page > .segment { margin: 16px 0 4px; }
+.person { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.person b { display: block; }
+button.person:hover b { text-decoration: underline; }
+.face-pic { position: relative; flex: none; display: grid; place-items: center; width: var(--w); height: calc(var(--w) * .73); border-radius: 10px; overflow: hidden; background: var(--raised); }
+.face-pic i { font-style: normal; font-weight: 700; color: var(--muted); }
+.face-pic:has(img) i { opacity: 0; }
+.face-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.back { position: relative; z-index: 1; padding: 16px 0 0; }
+.page .who-is { background: none; padding-top: 12px; padding-right: 18px; }
+.hurt { background: var(--raised); border-radius: 12px; padding: 12px; font-size: 15px; }
+.scroll { overflow-x: auto; }
+.scroll td:last-child { font-weight: 400; }
+.page dl { columns: 1; }
+
 .slide { animation: slide .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes slide { from { opacity: 0; transform: translateX(var(--from)); } }
 @media (prefers-reduced-motion: reduce) { .slide { animation: none; } }
@@ -203,6 +218,9 @@ dialog::backdrop { background: #070918b3; }
   .sheet { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .tabs button { font-size: 15px; }
   .wide { display: none; }
+  .scroll table { font-size: 13px; }
+  .scroll thead th { font-size: 12px; }
+  .scroll td, .scroll th { padding-left: 5px; }
   .segment button { padding: 8px 10px; font-size: 15px; }
   .standings td, .standings th { padding-left: 9px; }
   dialog { max-height: 100%; height: 100%; border-radius: 0; max-width: 100%; }

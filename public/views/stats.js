@@ -1,6 +1,10 @@
 import { playerStats } from '../stats.js';
-import { esc, euro, pct, odd, tone, plural, betLabel, dot } from '../format.js';
+import { esc, euro, pct, odd, tone, plural, betLabel, dot, day } from '../format.js';
 import { drawChart } from '../chart.js';
+import { teamId } from '../nba.js';
+import { betRow } from './bets.js';
+
+const SECTIONS = [['main', 'Обзор'], ['days', 'Дни'], ['teams', 'Команды'], ['types', 'Типы ставок']];
 
 const PERIODS = [['all', 'Всё время', 0], ['30', '30 дней', 30], ['7', '7 дней', 7]];
 const compute = (S, ui) => {
@@ -33,16 +37,51 @@ function player(S, u) {
   return `<section class="card hero"><h2>${dot(S, u.id)}${esc(u.name)}</h2><div class="big num ${tone(u.profit)}">${euro(u.profit, true)}</div><p>прибыль по рассчитанным ставкам</p>
       ${u.form.length ? `<p>Последние ставки ${form(u.form)}</p>` : ''}
       <div class="tiles">${main.map(([k, v, s]) => `<div><span>${k}</span><b class="num">${v}</b><small>${s}</small></div>`).join('')}</div>
-      <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl></section>
-    <div class="grid">${table('По типу ставки', 'Тип', u.markets)}${table('По коэффициенту', 'Кэф', u.odds)}${table('По командам', 'Команда', u.teams.length > 8 ? [...u.teams.slice(0, 4), ...u.teams.slice(-4)] : u.teams)}</div>`;
+      <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl></section>`;
 }
+const none = '<p class="empty">За этот период рассчитанных ставок нет</p>';
+const segment = (key, now, items, label) => `<div class="segment" role="group" aria-label="${label}">${items.map(([k, n]) => `<button data-set="${key}:${k}" aria-pressed="${now === String(k)}">${n}</button>`).join('')}</div>`;
+const score = (x) => [`${x.won}–${x.lost}`, x.push && `${x.push} ${plural(x.push, 'возврат', 'возврата', 'возвратов')}`].filter(Boolean).join(', ');
+
+// строка, которая раскрывается до самих ставок
+function fold(S, ui, key, x, { title, note, sum, extra = '' }) {
+  const on = ui.open.has(key);
+  return `<li class="fold"><button data-fold="${esc(key)}" aria-expanded="${on}">${title}<span class="end">${sum}<small>${note}</small></span><i class="arrow" aria-hidden="true">›</i></button>
+    ${on ? `<div class="inside">${extra}<ul class="list">${x.bets.map((b) => betRow(S, b)).join('')}</ul></div>` : ''}</li>`;
+}
+const money = (v) => `<b class="num ${tone(v)}">${euro(v, true)}</b>`;
+
+function daysView(S, ui, u) {
+  if (!u.days.length) return none;
+  const best = Math.max(...u.days.map((d) => d.profit)), plus = u.days.filter((d) => d.profit > 0).length, minus = u.days.filter((d) => d.profit < 0).length;
+  const tiles = [['Дней в плюсе', plus, `в минусе ${minus}`], ['Лучший день', euro(best, true), ''], ['Худший день', euro(Math.min(...u.days.map((d) => d.profit)), true), '']];
+  return `<div class="tiles">${tiles.map(([k, v, s]) => `<div><span>${k}</span><b class="num">${v}</b><small>${s}</small></div>`).join('')}</div>
+    <ul class="card folds">${u.days.map((d) => fold(S, ui, `day-${d.at}`, d, { title: `<span class="who"><b>${day(d.at)}</b><small>${d.bets.length} ${plural(d.bets.length, 'ставка', 'ставки', 'ставок')}${d.staked ? `, поставлено ${euro(d.staked)}` : ''}</small></span>`, sum: money(d.profit), note: score(d) })).join('')}</ul>
+    <p class="note">День считается по дате матча, у экспресса по последнему матчу.</p>`;
+}
+function teamsView(S, ui, u) {
+  if (!u.teams.length) return none;
+  const list = ui.teamSort === 'count' ? [...u.teams].sort((a, b) => b.bets.length - a.bets.length || b.profit - a.profit) : u.teams;
+  return `${segment('teamSort', ui.teamSort, [['profit', 'По прибыли'], ['count', 'По числу ставок']], 'Порядок команд')}
+    <ul class="card folds">${list.map((t) => {
+      const id = teamId(t.abbr), solo = t.count + t.push;
+      return fold(S, ui, `team-${t.name}`, t, { title: `${t.logo ? `<img src="${esc(t.logo)}" alt="" width="36" height="36" decoding="sync">` : ''}<span class="who"><b>${esc(t.name)}</b><small>угадано ${t.hit} из ${t.tried}</small></span>`,
+        sum: solo ? money(t.profit) : '<b>–</b>', note: solo ? `ординары ${score(t)}` : 'только в экспрессах',
+        extra: id ? `<button class="link" data-team="${id}">Травмы и матчи ${esc(t.name)} ›</button>` : '' });
+    }).join('')}</ul>
+    <p class="note">Считаются ставки на победу и фору команды. «Угадано» включает события из экспрессов, прибыль только по ординарам.</p>`;
+}
+const typesView = (u) => (u.count ? `<div class="grid">${table('Тип ставки', 'Тип', u.markets)}${table('Коэффициент', 'Кэф', u.odds)}</div>` : none);
+
 export function statsView(S, ui) {
-  const all = compute(S, ui), active = all.find((u) => String(u.id) === ui.player) ?? all.find((u) => u.id === S.me.id);
-  return `<div class="segment" role="group" aria-label="Период">${PERIODS.map(([k, n]) => `<button data-set="period:${k}" aria-pressed="${ui.period === k}">${n}</button>`).join('')}</div>
-    ${board(S, all, active.id)}
+  const all = compute(S, ui), active = all.find((u) => String(u.id) === ui.player) ?? all.find((u) => u.id === S.me.id), main = ui.section === 'main';
+  return `${segment('section', ui.section, SECTIONS, 'Раздел статистики')}
+    <div class="filters">${main ? '' : segment('player', String(active.id), all.map((u) => [u.id, `${dot(S, u.id)}${esc(u.name)}`]), 'Игрок')}${segment('period', ui.period, PERIODS, 'Период')}</div>
+    ${ui.section === 'days' ? daysView(S, ui, active) : ui.section === 'teams' ? teamsView(S, ui, active) : ui.section === 'types' ? typesView(active)
+      : `${board(S, all, active.id)}
     <section class="card"><h3>Прибыль игроков, €</h3>${all.some((u) => u.curve.length)
       ? `<div class="legend">${all.filter((u) => u.curve.length).map((u) => `<span>${dot(S, u.id)}${esc(u.name)}</span>`).join('')}</div><div class="chart"></div>` : '<p class="note">График появится после первой рассчитанной ставки</p>'}</section>
-    ${player(S, active)}`;
+    ${player(S, active)}`}`;
 }
 export function statsMounted(S, ui, root) {
   const el = root.querySelector('.chart');

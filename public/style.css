@@ -175,6 +175,23 @@ dialog::backdrop { background: #070918b3; }
 .rows .end { text-align: right; }
 .rows .mark { width: 92px; text-align: right; }
 
+.filters { display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; }
+.filters .segment:only-child { margin-left: 0; }
+.filters + .tiles { margin-top: 0; }
+.folds { padding: 4px 16px; }
+.fold + .fold { border-top: 1px solid var(--line); }
+.fold > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; }
+.fold > button:hover .arrow { color: #fff; }
+.fold .who { flex: 1; min-width: 0; }
+.fold .who b, .fold .end b { display: block; }
+.fold > button .end { text-align: right; }
+.fold > button .end b { font-size: 17px; }
+.arrow { font-style: normal; font-size: 22px; color: var(--muted); transition: transform .15s; }
+[aria-expanded=true] .arrow { transform: rotate(90deg); }
+.inside { background: var(--raised); border-radius: 12px; padding: 2px 0; margin-bottom: 12px; }
+.inside > .link { padding: 12px 14px 4px; }
+.inside .list { padding: 0 14px; }
+
 .slide { animation: slide .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes slide { from { opacity: 0; transform: translateX(var(--from)); } }
 @media (prefers-reduced-motion: reduce) { .slide { animation: none; } }
@@ -186,6 +203,7 @@ dialog::backdrop { background: #070918b3; }
   .sheet { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .tabs button { font-size: 15px; }
   .wide { display: none; }
+  .segment button { padding: 8px 10px; font-size: 15px; }
   .standings td, .standings th { padding-left: 9px; }
   dialog { max-height: 100%; height: 100%; border-radius: 0; max-width: 100%; }
   .odd { padding: 0 8px; }

@@ -20,6 +20,24 @@ const kind = (b) => (b.live ? 'live' : b.legs.length > 1 ? 'express' : b.legs[0]
 const isOpen = (b) => b.status === 'pending' || b.status === 'check';
 const ODDS = [['до 1.50', 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['3.00–9.99', 300, 1000], ['от 10.00', 1000, Infinity]];
 
+// день ставки: местный день матча, у экспресса последнего (как на вкладке «Матчи»)
+const dayOf = (b) => new Date(Math.max(...b.legs.map((l) => l.game.start ?? b.settled))).setHours(0, 0, 0, 0);
+function byKey(list, key) {
+  const m = new Map();
+  for (const x of list) m.set(key(x), [...(m.get(key(x)) ?? []), x]);
+  return [...m];
+}
+// Выборы команд: победа или фора, в ординарах и в экспрессах. Деньги считаются только по ординарам:
+// выигрыш экспресса нельзя честно поделить между командами.
+function teamStats(done) {
+  const picks = done.flatMap((b) => b.legs.filter((l) => l.market !== 'total').map((l) => ({ b, l, team: l.game[l.side] })));
+  return byKey(picks, (p) => p.team.name).map(([name, list]) => ({
+    ...totals(list.filter((p) => p.b.legs.length === 1).map((p) => p.b)), name, abbr: list[0].team.abbr, logo: list[0].team.logo,
+    hit: list.filter((p) => p.l.status === 'won').length, tried: list.filter((p) => p.l.status === 'won' || p.l.status === 'lost').length,
+    bets: list.map((p) => p.b).reverse(),
+  })).sort((a, b) => b.profit - a.profit || b.hit - a.hit || a.name.localeCompare(b.name));
+}
+
 export function playerStats(u, bets, since = 0) {
   const mine = bets.filter((b) => b.user_id === u.id);
   const open = mine.filter(isOpen);
@@ -34,13 +52,6 @@ export function playerStats(u, bets, since = 0) {
     return { at: b.settled, profit: (run += gain(b)) };
   });
   const byProfit = [...decided].sort((a, b) => gain(b) - gain(a));
-  const teams = new Map();
-  for (const b of decided) {
-    const [l] = b.legs;
-    if (b.legs.length > 1 || l.market === 'total') continue;
-    const name = l.game[l.side].name;
-    teams.set(name, [...(teams.get(name) ?? []), b]);
-  }
   const group = (name, list) => ({ name, ...totals(list) });
   return {
     ...u, ...totals(done), curve, streak, bestStreak,
@@ -52,6 +63,7 @@ export function playerStats(u, bets, since = 0) {
     worst: byProfit.at(-1)?.status === 'lost' ? byProfit.at(-1) : null,
     markets: MARKETS.map(([k, n]) => group(n, decided.filter((b) => kind(b) === k))),
     odds: ODDS.map(([n, lo, hi]) => group(n, decided.filter((b) => b.odds >= lo && b.odds < hi))),
-    teams: [...teams].map(([n, l]) => group(n, l)).sort((a, b) => b.profit - a.profit),
+    teams: teamStats(done),
+    days: byKey(done, dayOf).map(([at, list]) => ({ at, ...totals(list), bets: [...list].reverse() })).sort((a, b) => b.at - a.at),
   };
 }

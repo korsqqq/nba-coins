@@ -9,7 +9,7 @@ import { openTeam } from './views/team.js';
 const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted] };
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
-const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', player: null, picks: [], stake: null, key: null };
+const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null };
 const MAX_LEGS = 10;
 
 let toastTimer;
@@ -134,7 +134,7 @@ function syncPicks() {
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !S) return;
-  const { tab, set, pick, team } = b.dataset;
+  const { tab, set, pick, team, fold } = b.dataset;
   if (tab && tab !== ui.tab) {
     const keys = Object.keys(VIEWS), dir = Math.sign(keys.indexOf(tab) - keys.indexOf(ui.tab));
     ui.tab = tab; hideSheet(); render(dir); scrollTo(0, 0);
@@ -155,7 +155,7 @@ app.addEventListener('click', async (e) => {
     else ui.picks.push(next);
     if (!ui.picks.length) closeSheet();
     render(); betSheet();
-  } else if (team) openTeam(team);
+  } else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team);
   else if ('topup' in b.dataset) topupSheet();
   else if ('out' in b.dataset) { S = null; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }
 });

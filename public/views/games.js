@@ -1,0 +1,40 @@
+import { esc, line, odd, time, day, pickLabel, betResult, dot } from '../format.js';
+
+const isOpen = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
+
+function button(g, pick, market, side, label) {
+  const on = pick && pick.gameId === g.id && pick.market === market && pick.side === side;
+  return `<button class="odd" aria-pressed="${Boolean(on)}" data-pick="${esc([g.id, market, side].join('|'))}"><span>${esc(label)}</span><b>${odd(g.odds[market][side].odds)}</b></button>`;
+}
+function markets(g, pick) {
+  const o = g.odds, m = [];
+  if (o.ml) m.push(['Победитель', button(g, pick, 'ml', 'home', g.home.abbr) + button(g, pick, 'ml', 'away', g.away.abbr)]);
+  if (o.spread) m.push(['Фора', button(g, pick, 'spread', 'home', `${g.home.abbr} ${line(o.spread.home.line)}`) + button(g, pick, 'spread', 'away', `${g.away.abbr} ${line(o.spread.away.line)}`)]);
+  if (o.total) m.push(['Тотал', button(g, pick, 'total', 'over', `Б ${o.total.over.line}`) + button(g, pick, 'total', 'under', `М ${o.total.under.line}`)]);
+  return `<div class="markets">${m.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>`;
+}
+function card(S, g, pick) {
+  const played = g.state !== 'pre' && g.home.score !== null;
+  const team = (w, o) => `<div class="team${g.completed && g[w].score < g[o].score ? ' lose' : ''}">
+    ${g[w].logo ? `<img src="${esc(g[w].logo)}" alt="" width="48" height="48" decoding="sync">` : ''}<span>${esc(g[w].name)}</span></div>`;
+  const label = g.state === 'in' ? `<span class="live">Идёт</span>${esc(g.detail)}` : g.completed ? 'Завершён'
+    : g.status === 'STATUS_POSTPONED' ? 'Перенесён' : g.status.startsWith('STATUS_CANCEL') ? 'Отменён' : 'Начало';
+  const bets = S.bets.filter((b) => b.game_id === g.id);
+  const color = (w) => (/^[0-9a-f]{6}$/i.test(g[w].color ?? '') ? `#${g[w].color}` : 'transparent');
+  return `<article class="card game" style="--home:${color('home')};--away:${color('away')}">
+    <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
+    ${isOpen(g) ? (g.odds ? markets(g, pick) : '<p class="note">Коэффициенты появятся ближе к матчу</p>') : ''}
+    ${bets.length ? `<ul class="mini">${bets.map((b) => `<li>${dot(S, b.user_id)}<span>${esc(b.user)}: ${esc(pickLabel(b, g))}, ${b.stake} € × ${odd(b.odds)}</span>${betResult(b)}</li>`).join('')}</ul>` : ''}</article>`;
+}
+function byDay(S, list, pick) {
+  const days = new Map();
+  for (const g of list) days.set(day(g.start), [...(days.get(day(g.start)) ?? []), g]);
+  return [...days].map(([d, gs]) => `<h2>${d}</h2><div class="grid">${gs.map((g) => card(S, g, pick)).join('')}</div>`).join('');
+}
+export function gamesView(S, ui) {
+  const past = ui.games === 'past';
+  const list = past ? S.games.filter((g) => g.state === 'post').reverse() : S.games.filter((g) => g.state !== 'post');
+  const seg = [['next', 'Ближайшие'], ['past', 'Сыгранные']];
+  return `<div class="segment" role="group" aria-label="Какие матчи показать">${seg.map(([k, n]) => `<button data-set="games:${k}" aria-pressed="${ui.games === k}">${n}</button>`).join('')}</div>
+    ${byDay(S, list, ui.pick) || `<p class="empty">${past ? 'За последние полтора дня матчей не было.' : 'Ближайших матчей пока нет.'}</p>`}`;
+}

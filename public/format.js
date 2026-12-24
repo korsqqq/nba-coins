@@ -1,0 +1,28 @@
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const signOf = (v, sign) => (v < 0 ? '−' : sign && v > 0 ? '+' : '');
+export const euro = (cents, sign = false) => {
+  const v = cents / 100;
+  return `${signOf(v, sign)}${Math.abs(v).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })} €`;
+};
+export const pct = (v, sign) => (v === null ? '–' : `${signOf(v, sign)}${Math.abs(v * 100).toFixed(0)}%`);
+export const line = (l) => (l > 0 ? `+${l}` : l < 0 ? `−${-l}` : '0');
+export const odd = (o) => (o / 100).toFixed(2);
+export const tone = (n) => (n > 0 ? 'good' : n < 0 ? 'bad' : '');
+export const plural = (n, a, b, c) => { const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d > 1 && d < 5 && (h < 12 || h > 14) ? b : c; };
+export const time = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+export const date = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+export const day = (t) => {
+  const mid = (x) => new Date(x).setHours(0, 0, 0, 0);
+  const d = Math.round((mid(t) - mid(Date.now())) / 864e5);
+  return ({ '-1': 'Вчера, ', 0: 'Сегодня, ', 1: 'Завтра, ' }[d] ?? '') + date(t);
+};
+export const pickLabel = (b, g) => (b.market === 'total' ? `Тотал ${b.side === 'over' ? 'больше' : 'меньше'} ${b.line}`
+  : b.market === 'ml' ? `Победа ${g[b.side].name}` : `Фора ${g[b.side].name} ${line(b.line)}`);
+
+const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+export const colorOf = (S, id) => COLORS[S.users.findIndex((u) => u.id === id)] ?? '#a9b0d0';
+export const dot = (S, id) => `<i class="key" style="background:${colorOf(S, id)}"></i>`;
+export const betResult = (b) => (b.status === 'won' ? `<b class="good num">✓ ${euro(b.payout - b.stake * 100, true)}</b>`
+  : b.status === 'lost' ? `<b class="bad num">✕ ${euro(-b.stake * 100)}</b>`
+  : b.status === 'push' ? '<b>↺ Возврат</b>' : '<b class="wait">Ждём результат</b>');

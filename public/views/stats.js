@@ -1,5 +1,5 @@
 import { playerStats } from '../stats.js';
-import { esc, euro, pct, odd, tone, plural, pickLabel, dot } from '../format.js';
+import { esc, euro, pct, odd, tone, plural, betLabel, dot } from '../format.js';
 import { drawChart } from '../chart.js';
 
 const PERIODS = [['all', 'Всё время', 0], ['30', '30 дней', 30], ['7', '7 дней', 7]];
@@ -24,7 +24,7 @@ function table(title, head, rows) {
 function player(S, u) {
   const n = Math.abs(u.streak);
   const streak = !u.streak ? '–' : u.streak > 0 ? `${n} ${plural(n, 'победа', 'победы', 'побед')}` : `${n} ${plural(n, 'поражение', 'поражения', 'поражений')}`;
-  const bet = (b) => (b ? `${euro(b.payout - b.stake * 100, true)}<small>${esc(pickLabel(b, b.game))}, ${odd(b.odds)}</small>` : '–');
+  const bet = (b) => (b ? `${euro(b.payout - b.stake * 100, true)}<small>${esc(betLabel(b))}, ${odd(b.odds)}</small>` : '–');
   const main = [['Победы', pct(u.winRate), `${u.won} из ${u.count}`], ['ROI', pct(u.roi, true), `оборот ${euro(u.staked)}`],
     ['Средний кэф', u.avgOdds ? u.avgOdds.toFixed(2) : '–', u.avgOdds ? `в ноль при ${pct(1 / u.avgOdds)} побед` : '']];
   const rows = [['Баланс', euro(u.balance)], ['В активных ставках', euro(u.inPlay)], ['Внесено', `${euro(u.deposited)}<small>${u.topups ? `стартовые и ${u.topups} ${plural(u.topups, 'пополнение', 'пополнения', 'пополнений')}` : 'только стартовые'}</small>`],

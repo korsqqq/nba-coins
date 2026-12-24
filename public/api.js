@@ -37,7 +37,8 @@ export const api = {
   logout: async () => { const t = token.get(); token.set(null); if (t) await rpc('nba_logout', { p_token: t }); },
   state: () => rpc('nba_state', { p_token: token.get() }),
   topup: (code) => rpc('nba_topup', { p_token: token.get(), p_code: code }),
-  bet: (d) => rpc('nba_place_bet', {
-    p_token: token.get(), p_key: d.key, p_game: d.gameId, p_market: d.market, p_side: d.side, p_odds: d.odds, p_line: d.line, p_stake: d.stake,
+  bet: ({ key, legs, stake }) => rpc('nba_place', {
+    p_token: token.get(), p_key: key, p_stake: stake,
+    p_legs: legs.map((l) => ({ game: l.gameId, market: l.market, side: l.side, odds: l.odds, line: l.line })),
   }),
 };

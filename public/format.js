@@ -19,6 +19,10 @@ export const day = (t) => {
 };
 export const pickLabel = (b, g) => (b.market === 'total' ? `Тотал ${b.side === 'over' ? 'больше' : 'меньше'} ${b.line}`
   : b.market === 'ml' ? `Победа ${g[b.side].name}` : `Фора ${g[b.side].name} ${line(b.line)}`);
+export const betLabel = (b) => (b.legs.length > 1 ? `Экспресс, ${b.legs.length} ${plural(b.legs.length, 'событие', 'события', 'событий')}` : pickLabel(b.legs[0], b.legs[0].game));
+export const legMark = (l) => ({ won: '<b class="good">✓<span class="sr"> зашло</span></b>', lost: '<b class="bad">✕<span class="sr"> не зашло</span></b>', push: '<b>↺<span class="sr"> возврат</span></b>', pending: '<b class="wait">·<span class="sr"> ждём</span></b>' }[l.status]);
+// общий коэффициент * 100, считается так же, как в базе
+export const totalOdds = (legs) => Math.round(legs.reduce((p, l) => (p * l.odds) / 100, 1) * 100);
 
 const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 export const colorOf = (S, id) => COLORS[S.users.findIndex((u) => u.id === id)] ?? '#a9b0d0';

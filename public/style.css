@@ -72,6 +72,15 @@ header { display: flex; align-items: center; gap: 20px; padding: 16px 0; }
 .list .end { text-align: right; flex: none; }
 .list .end > * { display: block; }
 .wait { font-weight: 600; }
+.what-bet { min-width: 0; }
+.legs { margin: 8px 0; padding: 0; list-style: none; }
+.list .legs li { display: flex; justify-content: flex-start; align-items: baseline; gap: 10px; padding: 4px 0; border: 0; }
+.list .legs li > * { display: block; }
+.legs li > b { width: 14px; text-align: center; }
+.legs div b { display: inline !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.list li:has(.legs) { align-items: flex-start; }
+.segment { scrollbar-width: none; }
 .board { padding: 4px; }
 .board li { padding: 2px 0; }
 .board button { width: 100%; padding: 12px; border-radius: 12px; }
@@ -116,6 +125,10 @@ td:last-child { font-weight: 600; }
 .what > * { display: block; }
 .what > b { font-size: 18px; }
 .what span { color: var(--muted); font-size: 14px; }
+.slip { max-height: 28vh; overflow-y: auto; }
+.slip li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.slip div { flex: 1; min-width: 0; }
+.slip .link { padding: 8px; }
 .row { display: flex; align-items: center; gap: 8px; }
 .between { justify-content: space-between; }
 input { background: #0b0e2480; border: 1px solid #ffffff40; border-radius: 12px; padding: 11px 14px; width: 100%; min-width: 0; }

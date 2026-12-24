@@ -30,7 +30,7 @@ test('база: доступ, деньги, ставки, расчёт', async (
 
   // закрыто снаружи
   await db.exec('set role anon');
-  for (const s of ['settings', 'users', 'sessions', 'attempts', 'games', 'bets', 'ledger'].map((t) => `select * from nba.${t}`)
+  for (const s of ['settings', 'users', 'sessions', 'attempts', 'games', 'bets', 'legs', 'ledger'].map((t) => `select * from nba.${t}`)
     .concat("insert into nba.ledger (user_id, kind, ref, amount) values (1, 'topup', 'x', 99999)", 'select nba.settle()', 'select nba.sync()', 'select nba.new_session(1)'))
     await assert.rejects(db.query(s), /permission denied/, s);
 
@@ -55,7 +55,7 @@ test('база: доступ, деньги, ставки, расчёт', async (
   // ставки
   const bet = (t, o = {}) => {
     const p = { k: randomUUID(), g: '1', m: 'ml', s: 'home', o: 264, l: null, st: 20, ...o };
-    return call('nba_place_bet', t, p.k, p.g, p.m, p.s, p.o, p.l, p.st);
+    return call('nba_place', t, p.k, JSON.stringify(p.legs ?? [{ game: p.g, market: p.m, side: p.s, odds: p.o, line: p.l }]), p.st);
   };
   const deny = (p) => assert.rejects(p, (e) => e.code === 'PT400');
   for (const o of [{ st: 0 }, { st: -5 }, { st: 101 }, { o: 900 }, { m: 'zzz' }, { s: 'over' }, { k: null }, { g: 'nope' }, { g: '2' }, { g: '3' }]) await deny(bet(A, o));

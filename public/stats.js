@@ -14,8 +14,10 @@ export function totals(bets) {
   };
 }
 
-const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал']];
-const ODDS = [['до 1.50', 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['от 3.00', 300, Infinity]];
+const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал'], ['express', 'Экспресс']];
+// тип купона: рынок единственного события или экспресс
+const kind = (b) => (b.legs.length > 1 ? 'express' : b.legs[0].market);
+const ODDS = [['до 1.50', 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['3.00–9.99', 300, 1000], ['от 10.00', 1000, Infinity]];
 
 export function playerStats(u, bets, since = 0) {
   const mine = bets.filter((b) => b.user_id === u.id);
@@ -33,8 +35,8 @@ export function playerStats(u, bets, since = 0) {
   const byProfit = [...decided].sort((a, b) => gain(b) - gain(a));
   const teams = new Map();
   for (const b of decided) {
-    if (b.market === 'total') continue;
-    const name = b.game[b.side].name;
+    if (kind(b) === 'total' || kind(b) === 'express') continue;
+    const [l] = b.legs, name = l.game[l.side].name;
     teams.set(name, [...(teams.get(name) ?? []), b]);
   }
   const group = (name, list) => ({ name, ...totals(list) });
@@ -46,7 +48,7 @@ export function playerStats(u, bets, since = 0) {
     avgOdds: decided.length ? sum(decided, (b) => b.odds) / decided.length / 100 : null,
     best: byProfit[0]?.status === 'won' ? byProfit[0] : null,
     worst: byProfit.at(-1)?.status === 'lost' ? byProfit.at(-1) : null,
-    markets: MARKETS.map(([k, n]) => group(n, decided.filter((b) => b.market === k))),
+    markets: MARKETS.map(([k, n]) => group(n, decided.filter((b) => kind(b) === k))),
     odds: ODDS.map(([n, lo, hi]) => group(n, decided.filter((b) => b.odds >= lo && b.odds < hi))),
     teams: [...teams].map(([n, l]) => group(n, l)).sort((a, b) => b.profit - a.profit),
   };

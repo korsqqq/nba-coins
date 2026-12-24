@@ -21,7 +21,7 @@ begin
     select to_char(start at time zone 'America/New_York', 'YYYYMMDD') x from nba.games
       where state <> 'post' and start between clock_timestamp() - interval '6 hours' and clock_timestamp()
     union all select to_char((clock_timestamp() at time zone 'America/New_York') + i * interval '1 day', 'YYYYMMDD') from generate_series(-1, 3) i where is_full
-    union all select to_char(g.start at time zone 'America/New_York', 'YYYYMMDD') from nba.bets b join nba.games g on g.id = b.game_id where is_full and b.status = 'pending') q;
+    union all select to_char(g.start at time zone 'America/New_York', 'YYYYMMDD') from nba.legs l join nba.games g on g.id = l.game_id where is_full and l.status = 'pending') q;
   foreach d in array coalesce(days, '{}') loop
     begin perform nba.fetch_day(d); ok := ok || d;
     exception when others then err := d || ': ' || sqlerrm;

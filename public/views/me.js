@@ -22,7 +22,7 @@ export function meView(S, ui) {
   const list = ui.mine === 'done' ? done : open;
   const sum = (f) => open.reduce((s, b) => s + f(b), 0);
   const tiles = [['На балансе', euro(S.me.balance)], ['В игре', euro(sum((b) => b.stake * 100))], ['Выплата до', euro(sum((b) => b.stake * b.odds))]];
-  return `<section class="card"><div class="profile">${avatar(S, S.me, 56)}<h1>${esc(S.me.name)}${S.me.name !== S.me.login ? `<small>вход: ${esc(S.me.login)}</small>` : ''}</h1><div class="acts"><button class="chip" data-profile>Ник и фото</button><button class="chip" data-out>Выйти</button></div></div>
+  return `<section><div class="profile">${avatar(S, S.me, 96)}<h1>${esc(S.me.name)}${S.me.name !== S.me.login ? `<small>вход: ${esc(S.me.login)}</small>` : ''}</h1><div class="acts"><button class="primary" data-profile>Ник и фото</button><button class="chip" data-out>Выйти</button></div></div>
     <div class="tiles">${tiles.map(([k, v]) => `<div><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div></section>
     <div class="segment" role="group" aria-label="Какие ставки показать">${[['open', `Активные (${open.length})`], ['done', `История (${done.length})`]].map(([k, n]) => `<button data-set="mine:${k}" aria-pressed="${ui.mine === k}">${n}</button>`).join('')}</div>
     ${list.length ? `<ul class="card list">${list.map((b) => betRow(S, b, actions(b))).join('')}</ul>` : `<p class="empty">${ui.mine === 'done' ? 'Рассчитанных ставок пока нет.' : 'Активных ставок нет. Выбери коэффициент на вкладке «Матчи».'}</p>`}

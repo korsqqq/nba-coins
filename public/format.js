@@ -25,7 +25,7 @@ export const legMark = (l) => ({ won: '<b class="good">✓<span class="sr"> за
 export const totalOdds = (legs) => Math.round(legs.reduce((p, l) => (p * l.odds) / 100, 1) * 100);
 
 const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-export const colorOf = (S, id) => COLORS[S.users.findIndex((u) => u.id === id)] ?? '#a9b0d0';
+export const colorOf = (S, id) => COLORS[S.users.findIndex((u) => u.id === id)] ?? '#8e8e93';
 export const dot = (S, id) => `<i class="key" style="background:${colorOf(S, id)}"></i>`;
 // фото игрока, а без него первая буква. Цвет тот же, что на графике
 export const avatar = (S, u, w = 40, src = S.faces?.[u.id]) => `<i class="avatar" aria-hidden="true" style="--w:${w}px;--c:${colorOf(S, u.id)}">${src ? `<img src="${esc(src)}" alt="">` : esc([...u.name][0].toUpperCase())}</i>`;

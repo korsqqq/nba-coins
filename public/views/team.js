@@ -60,7 +60,7 @@ function content({ id, st, inj, sch, squad }) {
     sch?.last.length && ['Средний счёт', `${sch.scored.toFixed(0)}:${sch.allowed.toFixed(0)}`, `разница ${line(+(sch.scored - sch.allowed).toFixed(1))}`],
   ].filter(Boolean);
   const logo = inj?.logo ?? t?.logo;
-  return `<header style="--home:${inj?.color ? `#${inj.color}` : 'transparent'}">${logo ? `<img src="${esc(logo)}" alt="" width="64" height="64">` : ''}<h2 id="team-name">${esc(inj?.name ?? t?.name ?? 'Команда')}</h2></header>
+  return `<header>${logo ? `<img src="${esc(logo)}" alt="" width="88" height="88">` : ''}<h2 id="team-name">${esc(inj?.name ?? t?.name ?? 'Команда')}</h2></header>
     ${tiles.length ? `<div class="tiles">${tiles.map(([k, v, s]) => `<div><span>${k}</span><b class="num">${v}</b><small>${s}</small></div>`).join('')}</div>` : ''}
     <div class="segment" role="group" aria-label="Что показать о команде">${[['injuries', `Травмы${inj?.list.length ? ` (${inj.list.length})` : ''}`], ['roster', 'Состав'], ['games', 'Матчи']].map(([k, n]) => `<button data-part="${k}" aria-pressed="${part === k}">${n}</button>`).join('')}</div>
     ${part === 'roster' ? roster(squad, inj) : part === 'games' ? games(sch) : `<section>${injuries(inj)}</section>`}`;

@@ -10,6 +10,15 @@ import { meView, lockReason } from './views/me.js';
 
 const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView], news: ['Что нового', newsView] };
 const TABS = Object.keys(VIEWS).filter((k) => k !== 'me' && k !== 'news'); // в кабинет ведёт имя в шапке, в «Что нового» ссылка внизу
+// подзаголовки разделов. У кабинета и новостей заголовок свой
+const HEAD = { games: 'Выбери исход. Или собери экспресс.', bets: 'Все прогнозы, твои и друзей.', table: 'Положение команд и результаты.', stats: 'Кто впереди и на чём.' };
+const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  games: icon('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6 6c3 3.4 3 8.6 0 12M18 6c-3 3.4-3 8.6 0 12"/>'),
+  bets: icon('<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4zM14 9v1.5M14 13.5V15"/>'),
+  table: icon('<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>'),
+  stats: icon('<path d="M5 19v-6M12 19V5M19 19v-9"/>'),
+};
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
 const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open' }; // change: номер ставки, которую меняем
@@ -53,11 +62,11 @@ function render(slide = 0) {
   const [, view, mounted] = VIEWS[ui.tab];
   const old = S.now - (S.sync.last ?? 0) > 15 * 60e3;
   app.innerHTML = `<div class="wrap"><header><span class="brand">NBA Coins</span>
-    <nav class="tabs" aria-label="Разделы">${TABS.map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${VIEWS[k][0]}</button>`).join('')}</nav>
+    <nav class="tabs" aria-label="Разделы">${TABS.map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${ICONS[k]}${VIEWS[k][0]}</button>`).join('')}</nav>
     <button class="wallet" data-tab="me" title="Личный кабинет"${ui.tab === 'me' ? ' aria-current="page"' : ''}><span><b class="num">${euro(S.me.balance)}</b><small>${esc(S.me.name)}</small></span>${avatar(S, S.me)}</button></header>
     ${canTopup() ? `<div class="card banner"><span>На балансе меньше ${S.rules.below} €. Можно пополнить на ${S.rules.topup} € по коду.</span><button class="primary" data-topup>Пополнить</button></div>` : ''}
     ${old ? '<div class="card banner">Данные о матчах давно не обновлялись. Ставки могут временно не приниматься.</div>' : ''}
-    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${view(S, ui)}</main>${ui.tab === 'news' ? '' : '<footer><button class="link" data-tab="news">Что нового</button></footer>'}</div>`;
+    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${HEAD[ui.tab] ? `<div class="head"><h1>${VIEWS[ui.tab][0]}</h1><p>${HEAD[ui.tab]}</p></div>` : ''}${view(S, ui)}</main>${ui.tab === 'news' ? '' : '<footer><button class="link" data-tab="news">Что нового</button></footer>'}</div>`;
   mounted?.(S, ui, app);
 }
 
@@ -65,8 +74,9 @@ function render(slide = 0) {
 function hideSheet() { sheetMode = null; sheet.innerHTML = ''; }
 function closeSheet() { hideSheet(); Object.assign(ui, { picks: [], stake: null, key: null, change: null }); }
 function openSheet(mode, html, submit) {
+  const rise = sheet.firstChild ? '' : ' rise'; // выезжает только при появлении, а не при каждом выборе
   sheetMode = mode;
-  sheet.innerHTML = `<form class="sheet"><button type="button" class="link close" aria-label="Закрыть">✕</button>${html}</form>`;
+  sheet.innerHTML = `<form class="sheet${rise}"><button type="button" class="link close" aria-label="Закрыть">✕</button>${html}</form>`;
   $('.close', sheet).onclick = () => { closeSheet(); render(); };
   $('form', sheet).onsubmit = async (e) => {
     e.preventDefault();

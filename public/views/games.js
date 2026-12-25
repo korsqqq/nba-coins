@@ -21,8 +21,7 @@ function card(S, g, picks) {
   const label = g.state === 'in' ? `<span class="live">Идёт</span>${esc(g.detail)}` : g.completed ? 'Завершён'
     : g.status === 'STATUS_POSTPONED' ? 'Перенесён' : g.status.startsWith('STATUS_CANCEL') ? 'Отменён' : 'Начало';
   const bets = S.bets.flatMap((b) => b.legs.filter((l) => l.game_id === g.id).map((l) => ({ b, l })));
-  const color = (w) => (/^[0-9a-f]{6}$/i.test(g[w].color ?? '') ? `#${g[w].color}` : 'transparent');
-  return `<article class="card game" style="--home:${color('home')};--away:${color('away')}">
+  return `<article class="card game">
     <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
     ${canBet(g) ? markets(g, picks) + (g.odds.live ? '<p class="note">Расчётные кэфы по счёту и времени, не букмекерские</p>' : '')
       : soon(g) ? '<p class="note">Коэффициенты появятся ближе к матчу</p>' : g.state === 'in' ? '<p class="note">Приём лайва закрыт</p>' : ''}

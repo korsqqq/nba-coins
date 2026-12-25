@@ -1,5 +1,6 @@
 import { nba } from '../nba.js';
 import { esc, tone, line } from '../format.js';
+import { resultsBody, loadResults } from './results.js';
 
 let data = null, failed = false;
 export const streak = (s) => (/^[WL]\d+$/.test(s) ? `<span class="${s[0] === 'W' ? 'good' : 'bad'}">${s.slice(1)} ${s[0] === 'W' ? 'В' : 'П'}</span>` : '–');
@@ -16,8 +17,13 @@ function conference(c) {
 const body = () => (data ? `${data.map(conference).join('')}<p class="note">Нажми на команду, чтобы увидеть травмы и последние матчи. Данные ESPN.</p>`
   : `<p class="empty">${failed ? 'Не получилось загрузить таблицу. Скоро попробуем ещё раз.' : 'Загружаем таблицу…'}</p>`);
 
-export const tableView = () => `<div id="standings">${body()}</div>`;
+export const tableView = (S, ui) => `<div class="segment" role="group" aria-label="Что показать">${[['standings', 'Положение'], ['results', 'Матчи за 7 дней']].map(([k, n]) => `<button data-set="table:${k}" aria-pressed="${ui.table === k}">${n}</button>`).join('')}</div>
+    ${ui.table === 'results' ? `<div id="results">${resultsBody(ui)}</div>` : `<div id="standings">${body()}</div>`}`;
 export async function tableMounted(S, ui, root) {
+  if (ui.table === 'results') {
+    if (await loadResults()) { const el = document.querySelector('#results'); if (el) el.innerHTML = resultsBody(ui); }
+    return;
+  }
   const old = data;
   try { data = await nba.standings(); failed = false; } catch { failed = true; }
   const el = root.querySelector('#standings');

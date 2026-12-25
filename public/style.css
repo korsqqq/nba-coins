@@ -31,9 +31,10 @@ header { display: flex; align-items: center; gap: 20px; padding: 16px 0; }
 .tabs button { padding: 9px 16px; border-radius: 999px; color: var(--muted); font-weight: 600; }
 .tabs button:hover { color: #fff; }
 .tabs [aria-current] { background: var(--raised); color: #fff; }
-.wallet { margin-left: auto; text-align: right; line-height: 1.25; }
+.wallet { margin-left: auto; display: flex; align-items: center; gap: 10px; text-align: right; line-height: 1.25; border-radius: 999px; padding: 4px 4px 4px 14px; }
+.wallet:hover, .wallet[aria-current] { background: var(--raised); }
+.avatar { flex: none; display: grid; place-items: center; width: var(--w); height: var(--w); border-radius: 50%; font-style: normal; font-weight: 700; font-size: calc(var(--w) * .45); color: #0b0e24; }
 .wallet b { font-size: 20px; }
-.wallet span { display: block; font-size: 13px; color: var(--muted); }
 .link { color: var(--muted); padding: 8px 4px; }
 .link:hover { color: #fff; }
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -206,6 +207,26 @@ button.person:hover b { text-decoration: underline; }
 .scroll { overflow-x: auto; }
 .scroll td:last-child { font-weight: 400; }
 .page dl { columns: 1; }
+
+.profile { display: flex; align-items: center; gap: 14px; }
+.profile h1 { flex: 1; min-width: 0; font-size: 24px; overflow-wrap: anywhere; }
+.profile ~ .tiles { margin-bottom: 0; }
+.list div > .acts { display: flex; gap: 8px; margin-top: 10px; }
+.acts .chip { padding: 10px 14px; font-weight: 600; font-size: 14px; }
+.chip:hover { background: #ffffff26; }
+.why { margin-top: 6px; }
+
+.side { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-weight: 600; }
+.side span { flex: 1; min-width: 0; }
+.fold .side b { font-size: 17px; }
+.side.lose { opacity: .6; }
+.fold > button > small { width: 76px; text-align: right; }
+.result { padding: 12px 14px; }
+.result h3 { margin: 16px 0 0; }
+.result th:first-child { padding-right: 8px; }
+.result td:last-child { font-weight: 700; }
+.best { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.best p { padding: 4px 0; }
 
 .slide { animation: slide .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes slide { from { opacity: 0; transform: translateX(var(--from)); } }

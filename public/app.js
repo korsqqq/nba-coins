@@ -1,15 +1,17 @@
 import { api } from './api.js';
-import { $, esc, euro, odd, pickLabel, totalOdds, plural, canBet } from './format.js';
+import { $, esc, euro, odd, pickLabel, betLabel, totalOdds, plural, canBet } from './format.js';
 import { gamesView } from './views/games.js';
 import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
 import { tableView, tableMounted } from './views/table.js';
 import { openTeam } from './views/team.js';
+import { meView, avatar, lockReason } from './views/me.js';
 
-const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted] };
+const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView] };
+const TABS = Object.keys(VIEWS).filter((k) => k !== 'me'); // в кабинет ведёт имя в шапке
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
-const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null };
+const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open' }; // change: номер ставки, которую меняем
 const MAX_LEGS = 10;
 
 let toastTimer;
@@ -50,8 +52,8 @@ function render(slide = 0) {
   const [, view, mounted] = VIEWS[ui.tab];
   const old = S.now - (S.sync.last ?? 0) > 15 * 60e3;
   app.innerHTML = `<div class="wrap"><header><span class="brand">NBA Coins</span>
-    <nav class="tabs" aria-label="Разделы">${Object.entries(VIEWS).map(([k, [n]]) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>
-    <div class="wallet"><b class="num">${euro(S.me.balance)}</b><span>${esc(S.me.name)}</span></div><button class="link" data-out>Выйти</button></header>
+    <nav class="tabs" aria-label="Разделы">${TABS.map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${VIEWS[k][0]}</button>`).join('')}</nav>
+    <button class="wallet" data-tab="me" title="Личный кабинет"${ui.tab === 'me' ? ' aria-current="page"' : ''}><span><b class="num">${euro(S.me.balance)}</b><small>${esc(S.me.name)}</small></span>${avatar(S, S.me)}</button></header>
     ${canTopup() ? `<div class="card banner"><span>На балансе меньше ${S.rules.below} €. Можно пополнить на ${S.rules.topup} € по коду.</span><button class="primary" data-topup>Пополнить</button></div>` : ''}
     ${old ? '<div class="card banner">Данные о матчах давно не обновлялись. Ставки могут временно не приниматься.</div>' : ''}
     <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${view(S, ui)}</main></div>`;
@@ -60,7 +62,7 @@ function render(slide = 0) {
 
 // ---------- нижняя панель: ставка или пополнение ----------
 function hideSheet() { sheetMode = null; sheet.innerHTML = ''; }
-function closeSheet() { hideSheet(); Object.assign(ui, { picks: [], stake: null, key: null }); }
+function closeSheet() { hideSheet(); Object.assign(ui, { picks: [], stake: null, key: null, change: null }); }
 function openSheet(mode, html, submit) {
   sheetMode = mode;
   sheet.innerHTML = `<form class="sheet"><button type="button" class="link close" aria-label="Закрыть">✕</button>${html}</form>`;
@@ -75,7 +77,9 @@ function openSheet(mode, html, submit) {
 const isLive = () => ui.picks.some((p) => p.live);
 let refreshSlip = () => {};
 function betSheet() {
-  const max = Math.floor(S.me.balance / 100), n = ui.picks.length;
+  const change = ui.change && S.bets.find((b) => b.id === ui.change), n = ui.picks.length;
+  const max = Math.floor(S.me.balance / 100) + (change?.stake ?? 0); // деньги старой ставки вернутся
+  if (!n && change) return openSheet('bet', '<div class="what"><b>Изменение ставки</b><span>Выбери событие в списке матчей. Крестик оставит ставку как была.</span></div>');
   if (!n) return hideSheet();
   if (max < 1) { closeSheet(); render(); return toast('На балансе нет денег'); }
   const scroll = $('.slip', sheet)?.scrollTop ?? 0;
@@ -85,12 +89,12 @@ function betSheet() {
     const g = S.games.find((x) => x.id === p.gameId);
     return `<li data-leg="${esc(p.gameId)}"><div><b>${esc(pickLabel(p, g))}</b><small>${esc(g.home.name)} – ${esc(g.away.name)}</small></div><b class="num">${odd(p.odds)}</b><button type="button" class="link" data-drop="${esc(p.gameId)}" aria-label="Убрать ${esc(pickLabel(p, g))}">✕</button></li>`;
   }).join('');
-  openSheet('bet', `<div class="what"><b>${n > 1 ? `Экспресс, ${n} ${plural(n, 'событие', 'события', 'событий')}` : live ? 'Лайв' : 'Ординар'}</b><span>${n > 1 ? 'Должны зайти все события' : live ? 'Примем по текущему кэфу после проверки счёта, обычно до минуты' : 'Добавь ещё матч, и получится экспресс'}</span></div>
+  openSheet('bet', `<div class="what"><b>${change ? 'Изменение: ' : ''}${n > 1 ? `Экспресс, ${n} ${plural(n, 'событие', 'события', 'событий')}` : live ? 'Лайв' : 'Ординар'}</b><span>${change ? 'Кэфы текущие. Прежняя ставка в силе, пока не сохранишь' : n > 1 ? 'Должны зайти все события' : live ? 'Примем по текущему кэфу после проверки счёта, обычно до минуты' : 'Добавь ещё матч, и получится экспресс'}</span></div>
     <ul class="slip">${legs}</ul>
     <div class="row"><input class="num" type="number" inputmode="numeric" min="1" max="${max}" step="1" required aria-label="Сумма ставки в евро" placeholder="Сумма" value="${esc(old ?? ui.stake ?? '')}">
     ${[5, 10, 25].filter((v) => v < max).map((v) => `<button type="button" class="chip" data-amt="${v}">${v} €</button>`).join('')}<button type="button" class="chip" data-amt="${max}">Всё</button></div>
-    <div class="row between"><span>Кэф <b class="num" id="kef"></b>, выплата <b class="num" id="win"></b></span><button class="primary">Поставить</button></div>`,
-  async () => [await api.bet({ key: ui.key, legs: ui.picks, stake: Number(input.value) }), n > 1 ? 'Экспресс принят' : live ? 'Проверяем счёт, ставка скоро подтвердится' : 'Ставка принята']);
+    <div class="row between"><span>Кэф <b class="num" id="kef"></b>, выплата <b class="num" id="win"></b></span><button class="primary">${change ? 'Сохранить' : 'Поставить'}</button></div>`,
+  async () => [await api.bet({ key: ui.key, legs: ui.picks, stake: Number(input.value), change: change?.id }), change ? 'Ставка изменена' : n > 1 ? 'Экспресс принят' : live ? 'Проверяем счёт, ставка скоро подтвердится' : 'Ставка принята']);
   const input = $('input', sheet);
   const update = () => { const v = Number(input.value), total = totalOdds(ui.picks); $('#kef').textContent = odd(total); ui.stake = v || null; $('#win').textContent = Number.isInteger(v) && v > 0 ? euro(v * total) : '–'; };
   input.oninput = update; update();
@@ -105,7 +109,22 @@ function betSheet() {
   };
   $('.slip', sheet).scrollTop = scroll;
   sheet.querySelectorAll('[data-amt]').forEach((b) => { b.onclick = () => { input.value = b.dataset.amt; update(); }; });
-  sheet.querySelectorAll('[data-drop]').forEach((b) => { b.onclick = () => { ui.picks = ui.picks.filter((p) => p.gameId !== b.dataset.drop); if (!ui.picks.length) closeSheet(); render(); betSheet(); }; });
+  sheet.querySelectorAll('[data-drop]').forEach((b) => { b.onclick = () => { ui.picks = ui.picks.filter((p) => p.gameId !== b.dataset.drop); emptied(); render(); betSheet(); }; });
+}
+// купон опустел: обычный закрываем, а при изменении ставки ждём нового выбора
+const emptied = () => { if (!ui.picks.length && !ui.change) closeSheet(); };
+function changeBet(b) {
+  closeSheet();
+  const legs = b.legs.map((l) => { const g = S.games.find((x) => x.id === l.game_id), o = canBet(g) && !g.odds.live ? g.odds[l.market]?.[l.side] : null; return o && { gameId: l.game_id, market: l.market, side: l.side, odds: o.odds, line: o.line, live: false }; });
+  Object.assign(ui, { change: b.id, stake: b.stake, picks: legs.filter(Boolean), tab: 'games', games: 'next' });
+  render(); betSheet(); scrollTo(0, 0);
+  if (!legs.every(Boolean)) toast('Одного из событий сейчас нет в линии, выбери другое');
+  else if (b.legs.some((l, i) => l.odds !== legs[i].odds || l.line !== legs[i].line)) toast('Линия с тех пор изменилась, проверь купон');
+}
+function removeSheet(b) {
+  closeSheet();
+  openSheet('remove', `<div class="what"><b>Удалить ставку?</b><span>${esc(betLabel(b))}. На баланс вернётся ${b.stake} €.</span></div>
+    <div class="row"><button class="primary">Удалить</button></div>`, async () => [await api.remove(b.id), 'Ставка удалена, деньги вернулись']);
 }
 function topupSheet() {
   closeSheet();
@@ -128,13 +147,14 @@ function syncPicks() {
   if (closed) toast(ui.picks.length ? 'Приём на одно из событий закрыт, оно убрано из купона' : 'Приём на эту ставку закрыт');
   else if (lines) toast('Линия изменилась, проверь купон');
   else if (!isLive()) toast('Коэффициент обновился');
-  if (!ui.picks.length) closeSheet(); else if (sheetMode === 'bet') closed ? betSheet() : refreshSlip();
+  emptied();
+  if (sheetMode === 'bet') closed ? betSheet() : refreshSlip();
 }
 
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !S) return;
-  const { tab, set, pick, team, fold } = b.dataset;
+  const { tab, set, pick, team, fold, change, remove } = b.dataset;
   if (tab && tab !== ui.tab) {
     const keys = Object.keys(VIEWS), dir = Math.sign(keys.indexOf(tab) - keys.indexOf(ui.tab));
     ui.tab = tab; hideSheet(); render(dir); scrollTo(0, 0);
@@ -153,11 +173,14 @@ app.addEventListener('click', async (e) => {
     } else if (i >= 0) ui.picks[i] = next; // с одного матча только одно событие
     else if (ui.picks.length >= MAX_LEGS) return toast(`В экспрессе может быть не больше ${MAX_LEGS} событий`);
     else ui.picks.push(next);
-    if (!ui.picks.length) closeSheet();
+    emptied();
     render(); betSheet();
+  } else if (change || remove) {
+    const bet = S.bets.find((x) => x.id === Number(change ?? remove)), why = bet && lockReason(bet);
+    if (!bet || why) { toast(why ?? 'Этой ставки уже нет'); render(); } else change ? changeBet(bet) : removeSheet(bet);
   } else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team);
   else if ('topup' in b.dataset) topupSheet();
-  else if ('out' in b.dataset) { S = null; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }
+  else if ('out' in b.dataset) { S = null; ui.tab = 'games'; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }
 });
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => S && VIEWS[ui.tab][2]?.(S, ui, app), 150); });
@@ -177,6 +200,10 @@ async function load() {
     const before = S;
     S = await api.state();
     announce(before);
+    if (ui.change) { // пока меняли ставку, она могла закрыться
+      const bet = S.bets.find((b) => b.id === ui.change), why = bet ? lockReason(bet) : 'Ставка уже изменена, проверь её в кабинете';
+      if (why) { closeSheet(); toast(why); }
+    }
     syncPicks();
     if (sheetMode === 'topup' && !canTopup()) closeSheet();
     render();

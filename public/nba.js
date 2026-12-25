@@ -45,6 +45,21 @@ export function parseSchedule(j, id) {
   return { last, next: games.filter((g) => g.state === 'pre').slice(0, 3), scored: avg('us'), allowed: avg('them') };
 }
 
+// сыгранные матчи одного дня: счёт, четверти, лучшие игроки
+const LEADERS = ['points', 'rebounds', 'assists'];
+export function parseResults(j) {
+  return j.events.flatMap((e) => {
+    const c = e.competitions[0];
+    if (!e.status.type.completed || e.status.type.name !== 'STATUS_FINAL') return [];
+    const side = (w) => {
+      const x = c.competitors.find((t) => t.homeAway === w);
+      return { id: String(x.team.id), name: x.team.shortDisplayName, abbr: x.team.abbreviation, logo: x.team.logo ?? null, score: Number(x.score), parts: (x.linescores ?? []).map((l) => Number(l.value)),
+        leaders: LEADERS.flatMap((kind) => { const l = x.leaders?.find((y) => y.name === kind)?.leaders?.[0]; return l?.athlete ? [{ kind, value: l.displayValue, name: l.athlete.displayName }] : []; }) };
+    };
+    return [{ id: String(e.id), start: Date.parse(e.date), ot: e.status.period > 4, home: side('home'), away: side('away') }];
+  });
+}
+
 const POS = { G: 'Защитник', F: 'Форвард', C: 'Центровой' };
 const COUNTRY = { USA: 'США', Canada: 'Канада', France: 'Франция', Germany: 'Германия', Spain: 'Испания', Serbia: 'Сербия', Slovenia: 'Словения', Croatia: 'Хорватия', Greece: 'Греция', Turkey: 'Турция', Türkiye: 'Турция', Turkiye: 'Турция',
   Lithuania: 'Литва', Latvia: 'Латвия', Estonia: 'Эстония', Ukraine: 'Украина', Russia: 'Россия', Georgia: 'Грузия', Israel: 'Израиль', Italy: 'Италия', Poland: 'Польша', Portugal: 'Португалия', Switzerland: 'Швейцария', Austria: 'Австрия',
@@ -96,5 +111,14 @@ export const nba = {
   injuries: (id) => get(`${NBA}injuries?team=${id}`, parseInjuries, 5),
   roster: (id) => get(`${NBA}teams/${id}/roster`, parseRoster, 30),
   player: (id) => get(`common/v3/sports/basketball/nba/athletes/${id}/overview`, parsePlayer, 5, WEB),
+  // сегодня и 7 полных дней до него. ESPN отдаёт только по одному дню, дни у него по восточному времени США
+  results: async (now = Date.now()) => {
+    const since = new Date(now); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 7);
+    const us = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t).replaceAll('-', '');
+    const days = [...new Set(Array.from({ length: 9 }, (_, i) => us(now - i * 864e5)))];
+    const r = await Promise.allSettled(days.map((d, i) => get(`${NBA}scoreboard?dates=${d}`, parseResults, i < 2 ? 2 : 720)));
+    return { failed: r.filter((x) => x.status === 'rejected').length,
+      games: r.flatMap((x) => x.value ?? []).filter((g) => g.start >= since).sort((a, b) => b.start - a.start || (a.id < b.id ? -1 : 1)) };
+  },
   schedule: (id) => get(`${NBA}teams/${id}/schedule`, (j) => parseSchedule(j, id), 5),
 };

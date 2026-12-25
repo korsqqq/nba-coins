@@ -41,8 +41,10 @@ export const api = {
   // обновление экрана: база присылает только изменившиеся части
   state: async () => parts.merge(await rpc('nba_poll', { p_token: token.get(), p_seen: parts.seen() })),
   topup: (code) => rpc('nba_topup', { p_token: token.get(), p_code: code }),
-  bet: ({ key, legs, stake }) => rpc('nba_place', {
-    p_token: token.get(), p_key: key, p_stake: stake,
+  remove: (id) => rpc('nba_remove', { p_token: token.get(), p_bet: id }),
+  // change: номер ставки, которую заменяет эта
+  bet: ({ key, legs, stake, change }) => rpc(change ? 'nba_change' : 'nba_place', {
+    p_token: token.get(), p_key: key, p_stake: stake, ...(change && { p_bet: change }),
     p_legs: legs.map((l) => ({ game: l.gameId, market: l.market, side: l.side, odds: l.odds, line: l.line })),
   }),
 };

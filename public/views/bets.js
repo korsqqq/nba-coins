@@ -2,9 +2,10 @@ import { esc, euro, odd, time, date, pickLabel, betLabel, betResult, legMark, do
 
 const match = (g) => `${esc(g.home.name)} – ${esc(g.away.name)}, ${g.state === 'pre' ? `${date(g.start)}, ${time(g.start)}` : `<span class="num">${g.home.score}:${g.away.score}</span>`}`;
 
-export const betRow = (S, b) => `<li><div class="what-bet"><b>${esc(betLabel(b))}${b.live ? liveTag : ''}</b>
+// foot: в личном кабинете вместо имени игрока кнопки
+export const betRow = (S, b, foot = `<span>${dot(S, b.user_id)}${esc(b.user)}</span>`) => `<li><div class="what-bet"><b>${esc(betLabel(b))}${b.live ? liveTag : ''}</b>
       ${b.legs.length > 1 ? `<ol class="legs">${b.legs.map((l) => `<li>${legMark(l)}<div>${esc(pickLabel(l, l.game))} <b class="num">${odd(l.odds)}</b><small>${match(l.game)}</small></div></li>`).join('')}</ol>` : `<span>${match(b.legs[0].game)}</span>`}
-      <span>${dot(S, b.user_id)}${esc(b.user)}</span></div>
+      ${foot}</div>
       <div class="end">${betResult(b)}<span class="num">${b.stake} € × ${odd(b.odds)}</span>${b.status === 'pending' ? `<span class="num">выплата ${euro(b.stake * b.odds)}</span>` : ''}</div></li>`;
 
 export function betsView(S, ui) {

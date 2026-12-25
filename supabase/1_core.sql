@@ -65,10 +65,10 @@ create table if not exists nba.ledger (
   amount bigint not null, at timestamptz not null default clock_timestamp(),
   unique (user_id, kind, ref));
 
--- Лайв: check = ждёт проверки по новому счёту, void = отменена, деньги вернулись
+-- Лайв: check = ждёт проверки по новому счёту, void = отменена, деньги вернулись. removed = игрок удалил сам, на сайте не видна
 alter table nba.bets add column if not exists live boolean not null default false;
 alter table nba.bets drop constraint if exists bets_status_check;
-alter table nba.bets add constraint bets_status_check check (status in ('check', 'pending', 'won', 'lost', 'push', 'void'));
+alter table nba.bets add constraint bets_status_check check (status in ('check', 'pending', 'won', 'lost', 'push', 'void', 'removed'));
 
 -- Второй рубеж: RLS без единой политики запрещает прямой доступ любым внешним ролям
 do $$ declare t text; begin
@@ -337,17 +337,24 @@ create or replace function nba.games_json(p_live boolean default null) returns j
   select coalesce(jsonb_agg(g.data || jsonb_build_object('start', nba.ms(g.start)) order by g.start, g.id), '[]')
   from nba.games g where g.start between now() - interval '36 hours' and now() + interval '4 days' and (p_live is null or (g.state = 'in') = p_live)
 $$;
+-- После ставки было пополнение: удалить или изменить её уже нельзя. Иначе можно поставить всё,
+-- пополниться по коду, вернуть ставку и повторять без конца.
+create or replace function nba.topped_after(u bigint, b bigint) returns boolean language sql stable set search_path = '' as $$
+  select exists (select 1 from nba.ledger t join nba.ledger k on k.user_id = t.user_id and k.kind = 'stake' and k.ref = b::text
+    where t.user_id = u and t.kind = 'topup' and t.id > k.id)
+$$;
 -- p_done: рассчитанные, все матчи которых закончились (true), остальные (false), все (null)
 create or replace function nba.bets_json(p_done boolean default null) returns jsonb language sql set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'user_id', b.user_id, 'user', w.name,
     'live', b.live, 'odds', b.odds, 'stake', b.stake, 'status', b.status, 'payout', b.payout, 'placed', nba.ms(b.placed), 'settled', nba.ms(b.settled),
+    'topped', b.status = 'pending' and nba.topped_after(b.user_id, b.id),
     'legs', (select jsonb_agg(jsonb_build_object('game_id', l.game_id, 'market', l.market, 'side', l.side, 'line', l.line, 'odds', l.odds, 'status', l.status,
       'game', jsonb_build_object('start', nba.ms(g.start), 'state', g.state, 'home', g.data -> 'home', 'away', g.data -> 'away')) order by g.start, g.id)
       from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id))
     order by b.placed desc, b.id desc), '[]')
   from nba.bets b join nba.users w on w.id = b.user_id
-  where p_done is null or p_done = (b.status not in ('check', 'pending')
-    and not exists (select 1 from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id and g.state <> 'post'))
+  where b.status <> 'removed' and (p_done is null or p_done = (b.status not in ('check', 'pending')
+    and not exists (select 1 from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id and g.state <> 'post')))
 $$;
 create or replace function public.nba_state(p_token text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -415,6 +422,45 @@ begin
   return public.nba_state(p_token);
 end $$;
 
+-- Удаление своей ставки: только пока не начался ни один её матч. Деньги возвращаются целиком.
+create or replace function nba.remove_bet(u bigint, p_bet bigint) returns void language plpgsql set search_path = '' as $$
+declare b nba.bets;
+begin
+  perform 1 from nba.users where id = u for update; -- та же очередь, что у ставок и пополнений
+  -- сначала события, потом ставка: в том же порядке их занимает расчёт, иначе они могли бы ждать друг друга
+  perform 1 from nba.legs l join nba.bets x on x.id = l.bet_id where x.id = p_bet and x.user_id = u order by l.game_id for update of l;
+  select * into b from nba.bets where id = p_bet and user_id = u for update;
+  if b.id is null then perform nba.fail('Ставка не найдена'); end if;
+  if b.status = 'removed' then return; end if;
+  if b.live then perform nba.fail('Лайв-ставку нельзя удалить или изменить'); end if;
+  if b.status <> 'pending' then perform nba.fail('Ставка уже рассчитана'); end if;
+  if exists (select 1 from nba.legs l join nba.games g on g.id = l.game_id
+             where l.bet_id = b.id and (l.status <> 'pending' or g.state <> 'pre' or g.start <= clock_timestamp())) then
+    perform nba.fail('Матч уже начался, ставку нельзя удалить или изменить'); end if;
+  if nba.topped_after(u, b.id) then perform nba.fail('После этой ставки ты пополнял баланс, её уже нельзя удалить или изменить'); end if;
+  update nba.bets set status = 'removed', payout = b.stake::bigint * 100, settled = clock_timestamp() where id = b.id;
+  update nba.legs set status = 'push' where bet_id = b.id;
+  insert into nba.ledger (user_id, kind, ref, amount) values (u, 'payout', b.id::text, b.stake::bigint * 100);
+end $$;
+create or replace function public.nba_remove(p_token text, p_bet bigint) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform nba.remove_bet(nba.auth(p_token), p_bet);
+  return public.nba_state(p_token);
+end $$;
+-- Изменение: старая ставка удаляется, новая принимается по текущим коэффициентам. Если новую принять нельзя,
+-- ошибка откатывает всё, и старая остаётся как была.
+create or replace function public.nba_change(p_token text, p_bet bigint, p_key uuid, p_legs jsonb, p_stake int) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u bigint := nba.auth(p_token);
+begin
+  perform 1 from nba.users where id = u for update;
+  if exists (select 1 from nba.bets where user_id = u and req_key = p_key) then return public.nba_state(p_token); end if;
+  if exists (select 1 from nba.bets where id = p_bet and user_id = u and status = 'removed') then perform nba.fail('Эта ставка уже удалена или изменена'); end if;
+  perform nba.remove_bet(u, p_bet);
+  return public.nba_place(p_token, p_key, p_legs, p_stake);
+end $$;
+
 -- Пополнение по коду, только когда на балансе меньше topup_below
 create or replace function public.nba_topup(p_token text, p_code text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -434,7 +480,7 @@ revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
   foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_topup(text,text)',
-                           'nba_place(text,uuid,jsonb,int)'] loop
+                           'nba_place(text,uuid,jsonb,int)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop
       if exists (select 1 from pg_roles where rolname = r) then

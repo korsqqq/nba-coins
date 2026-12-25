@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStandings, parseInjuries, parseSchedule, parseRoster, parsePlayer, teamId } from '../public/nba.js';
+import { parseStandings, parseInjuries, parseSchedule, parseRoster, parsePlayer, parseResults, teamId } from '../public/nba.js';
 
 test('таблица: порядок конференций и мест', () => {
   const team = (id, seed) => ({ team: { id, shortDisplayName: `T${id}`, abbreviation: 'X', logos: [] }, stats: [['playoffseed', seed], ['wins', '5'], ['losses', '27'], ['streak', 'L9'], ['differential', '-10.7'], ['total', '5-27']].map(([type, displayValue]) => ({ type, displayValue })) });
@@ -39,4 +39,13 @@ test('игрок: средние, последние игры, новичок б
   assert.deepEqual([r.splits[0].name, r.splits[0].avgPoints], ['Сезон', '25.5']);
   assert.deepEqual(r.games.map((g) => [g.opp, g.home, g.us, g.them, g.won, g.points]), [['MIA', false, '98', '104', false, '29']]);
   assert.deepEqual(parsePlayer({}), { splits: [], games: [] });
+});
+test('сыгранные матчи: четверти, овертайм, лучшие, идущие и перенесённые не попадают', () => {
+  const side = (homeAway, id, score, parts) => ({ homeAway, score: String(score), team: { id, shortDisplayName: `T${id}`, abbreviation: 'X' }, linescores: parts?.map((value) => ({ value })),
+    leaders: [{ name: 'rating', leaders: [] }, { name: 'points', leaders: [{ displayValue: '31', athlete: { displayName: 'A' } }] }, { name: 'assists', leaders: [] }] });
+  const ev = (id, name, completed, period) => ({ id, date: '2026-12-24T00:30Z', status: { period, type: { name, completed } }, competitions: [{ competitors: [side('away', '2', 99, [20, 20, 20, 30, 9]), side('home', '1', 101)] }] });
+  const r = parseResults({ events: [ev('1', 'STATUS_FINAL', true, 5), ev('2', 'STATUS_IN_PROGRESS', false, 3), ev('3', 'STATUS_POSTPONED', true, 0)] });
+  assert.deepEqual(r.map((g) => [g.id, g.ot, g.home.id, g.home.score, g.home.parts.length, g.away.parts.at(-1)]), [['1', true, '1', 101, 0, 9]]);
+  assert.deepEqual(r[0].home.leaders, [{ kind: 'points', value: '31', name: 'A' }]);
+  assert.deepEqual(parseResults({ events: [] }), []);
 });

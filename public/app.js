@@ -5,10 +5,11 @@ import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
 import { tableView, tableMounted } from './views/table.js';
 import { openTeam } from './views/team.js';
+import { newsView } from './views/news.js';
 import { meView, lockReason } from './views/me.js';
 
-const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView] };
-const TABS = Object.keys(VIEWS).filter((k) => k !== 'me'); // в кабинет ведёт имя в шапке
+const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView], news: ['Что нового', newsView] };
+const TABS = Object.keys(VIEWS).filter((k) => k !== 'me' && k !== 'news'); // в кабинет ведёт имя в шапке, в «Что нового» ссылка внизу
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
 const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open' }; // change: номер ставки, которую меняем
@@ -56,7 +57,7 @@ function render(slide = 0) {
     <button class="wallet" data-tab="me" title="Личный кабинет"${ui.tab === 'me' ? ' aria-current="page"' : ''}><span><b class="num">${euro(S.me.balance)}</b><small>${esc(S.me.name)}</small></span>${avatar(S, S.me)}</button></header>
     ${canTopup() ? `<div class="card banner"><span>На балансе меньше ${S.rules.below} €. Можно пополнить на ${S.rules.topup} € по коду.</span><button class="primary" data-topup>Пополнить</button></div>` : ''}
     ${old ? '<div class="card banner">Данные о матчах давно не обновлялись. Ставки могут временно не приниматься.</div>' : ''}
-    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${view(S, ui)}</main></div>`;
+    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${view(S, ui)}</main>${ui.tab === 'news' ? '' : '<footer><button class="link" data-tab="news">Что нового</button></footer>'}</div>`;
   mounted?.(S, ui, app);
 }
 

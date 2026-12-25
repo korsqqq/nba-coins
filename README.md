@@ -37,6 +37,7 @@
 
 - Дизайн: `public/style.css`. Экраны: `public/views`. Статистика: `public/stats.js`.
 - Правила ставок и расчёт: `supabase/1_core.sql`, после правки выполнить файл в SQL Editor.
+- Раздел «Что нового»: список в `public/views/news.js`, новое обновление дописывать сверху.
 - Тесты: `npm install`, `npm test`. Они работают на временном Postgres и рабочую базу не трогают.
 
 Образцы дизайна: Apple Sports и TradingView из каталога open-ui (1924056220, 1991653654).

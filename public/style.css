@@ -235,6 +235,9 @@ button.person:hover b { text-decoration: underline; }
 .best { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .best p { padding: 4px 0; }
 
+footer { text-align: center; padding-top: 16px; }
+.title { font-size: 24px; margin-top: 8px; }
+
 .slide { animation: slide .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes slide { from { opacity: 0; transform: translateX(var(--from)); } }
 @media (prefers-reduced-motion: reduce) { .slide { animation: none; } }

@@ -14,7 +14,7 @@ export function drawChart(el, S, users) {
   const at = (u, t) => u.curve.findLast((p) => p.at <= t)?.profit ?? 0;
   let g = '';
   for (let v = lo; v <= hi + step / 2; v += step)
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v) < 1e-9 ? '#86868b' : '#dcdce1'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v < 0 ? '−' : ''}${Math.abs(Math.round(v))}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v) < 1e-9 ? '#8f9cdc' : '#4453a6'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v < 0 ? '−' : ''}${Math.abs(Math.round(v))}</text>`;
   const first = date(times[0]), last = date(times.at(-1));
   g += `<text x="${L}" y="${H - 6}">${first}</text>${first !== last ? `<text x="${W - R}" y="${H - 6}" text-anchor="end">${last}</text>` : ''}`;
   for (const u of users) {
@@ -22,7 +22,7 @@ export function drawChart(el, S, users) {
     for (const t of new Set(u.curve.map((p) => p.at))) d += `H${x(t)}V${y(at(u, t) / 100)}`;
     g += `<path d="${d}H${x(t1)}" fill="none" stroke="${colorOf(S, u.id)}" stroke-width="2" stroke-linejoin="round"/>`;
   }
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="График прибыли. Точные числа есть в списке игроков выше">${g}<line class="cross" y1="${T}" y2="${H - B}" stroke="#86868b" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="График прибыли. Точные числа есть в списке игроков выше">${g}<line class="cross" y1="${T}" y2="${H - B}" stroke="#b4bfec" visibility="hidden"/></svg><div class="tip" hidden></div>`;
   const tip = $('.tip', el), cross = $('.cross', el);
   el.onpointermove = el.onpointerdown = (e) => {
     const px = e.clientX - el.getBoundingClientRect().left;

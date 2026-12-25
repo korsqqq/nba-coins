@@ -2,7 +2,7 @@ import { playerStats } from '../stats.js';
 import { esc, euro, pct, odd, tone, plural, betLabel, dot, day, avatar } from '../format.js';
 import { drawChart } from '../chart.js';
 import { teamId } from '../nba.js';
-import { betRow } from './bets.js';
+import { segment, fold, money, score, betCount } from './bets.js';
 
 const SECTIONS = [['main', 'Обзор'], ['days', 'Дни'], ['teams', 'Команды'], ['types', 'Типы ставок']];
 
@@ -40,23 +40,13 @@ function player(S, u) {
       <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl></section>`;
 }
 const none = '<p class="empty">За этот период рассчитанных ставок нет</p>';
-const segment = (key, now, items, label) => `<div class="segment" role="group" aria-label="${label}">${items.map(([k, n]) => `<button data-set="${key}:${k}" aria-pressed="${now === String(k)}">${n}</button>`).join('')}</div>`;
-const score = (x) => [`${x.won}–${x.lost}`, x.push && `${x.push} ${plural(x.push, 'возврат', 'возврата', 'возвратов')}`].filter(Boolean).join(', ');
-
-// строка, которая раскрывается до самих ставок
-function fold(S, ui, key, x, { title, note, sum, extra = '' }) {
-  const on = ui.open.has(key);
-  return `<li class="fold"><button data-fold="${esc(key)}" aria-expanded="${on}">${title}<span class="end">${sum}<small>${note}</small></span><i class="arrow" aria-hidden="true">›</i></button>
-    ${on ? `<div class="inside">${extra}<ul class="list">${x.bets.map((b) => betRow(S, b)).join('')}</ul></div>` : ''}</li>`;
-}
-const money = (v) => `<b class="num ${tone(v)}">${euro(v, true)}</b>`;
 
 function daysView(S, ui, u) {
   if (!u.days.length) return none;
   const best = Math.max(...u.days.map((d) => d.profit)), plus = u.days.filter((d) => d.profit > 0).length, minus = u.days.filter((d) => d.profit < 0).length;
   const tiles = [['Дней в плюсе', plus, `в минусе ${minus}`], ['Лучший день', euro(best, true), ''], ['Худший день', euro(Math.min(...u.days.map((d) => d.profit)), true), '']];
   return `<div class="tiles">${tiles.map(([k, v, s]) => `<div><span>${k}</span><b class="num">${v}</b><small>${s}</small></div>`).join('')}</div>
-    <ul class="card folds">${u.days.map((d) => fold(S, ui, `day-${d.at}`, d, { title: `<span class="who"><b>${day(d.at)}</b><small>${d.bets.length} ${plural(d.bets.length, 'ставка', 'ставки', 'ставок')}${d.staked ? `, поставлено ${euro(d.staked)}` : ''}</small></span>`, sum: money(d.profit), note: score(d) })).join('')}</ul>
+    <ul class="card folds">${u.days.map((d) => fold(S, ui, `day-${d.at}`, d, { title: `<span class="who"><b>${day(d.at)}</b><small>${betCount(d.bets.length)}${d.staked ? `, поставлено ${euro(d.staked)}` : ''}</small></span>`, sum: money(d.profit), note: score(d) })).join('')}</ul>
     <p class="note">День считается по дате матча, у экспресса по последнему матчу.</p>`;
 }
 function teamsView(S, ui, u) {

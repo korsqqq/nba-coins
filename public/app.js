@@ -21,7 +21,7 @@ const ICONS = {
 };
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
-const ui = { tab: 'games', games: 'next', bets: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open' }; // change: номер ставки, которую меняем
+const ui = { tab: 'games', games: 'next', bets: 'all', betsBy: 'date', betsWho: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open' }; // change: номер ставки, которую меняем
 const MAX_LEGS = 10;
 
 let toastTimer;

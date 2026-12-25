@@ -173,6 +173,8 @@ td:last-child { font-weight: 600; }
 .fold .who b, .fold .end b { display: block; font-weight: 600; }
 .fold > button .end { text-align: right; }
 .fold > button .end b { font-size: 17px; }
+.duo { flex: none; display: grid; gap: 4px; }
+.duo img { width: 24px; height: 24px; }
 .arrow { font-style: normal; font-size: 22px; color: var(--muted); transition: transform .2s; }
 [aria-expanded=true] .arrow { transform: rotate(90deg); }
 .inside { background: var(--raised); border-radius: 16px; padding: 2px 0; margin-bottom: 16px; }
@@ -305,6 +307,10 @@ button.person:hover b { color: var(--link); }
   .scroll td, .scroll th { padding-left: 5px; }
   .segment button { padding: 9px 13px; }
   .filters { gap: 0; flex-direction: column; align-items: center; }
+  .filters .segment { flex-wrap: wrap; justify-content: center; }
+  .filters .segment button { padding: 8px 12px; }
+  .inside { margin-inline: -8px; }
+  .inside .list { padding: 0 12px; }
   .standings td, .standings th { padding-left: 9px; }
   dialog { max-height: 100%; height: 100%; border-radius: 0; max-width: 100%; }
   .game { padding: 16px 12px; }

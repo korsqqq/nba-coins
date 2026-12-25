@@ -319,9 +319,9 @@ $$ delete from nba.sessions where token_hash = encode(extensions.digest(coalesce
 create or replace function nba.ms(t timestamptz) returns bigint language sql immutable set search_path = '' as
 $$ select (extract(epoch from t) * 1000)::bigint $$;
 
-create or replace function public.nba_state(p_token text) returns jsonb
-language plpgsql security definer set search_path = '' as $$
-declare u bigint := nba.auth(p_token); s nba.settings;
+-- Игрок, правила и балансы: мало весит, отдаётся всегда
+create or replace function nba.head_json(u bigint) returns jsonb language plpgsql set search_path = '' as $$
+declare s nba.settings;
 begin
   select * into s from nba.settings;
   return jsonb_build_object(
@@ -330,16 +330,43 @@ begin
     'sync', jsonb_build_object('last', nba.ms(s.last_sync), 'error', s.sync_error),
     'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'balance', nba.balance(x.id),
       'topups', (select count(*) from nba.ledger l where l.user_id = x.id and l.kind = 'topup'),
-      'deposited', (select coalesce(sum(amount), 0) from nba.ledger l where l.user_id = x.id and l.kind in ('start', 'topup'))) order by x.id) from nba.users x),
-    'games', (select coalesce(jsonb_agg(g.data || jsonb_build_object('start', nba.ms(g.start)) order by g.start, g.id), '[]')
-      from nba.games g where g.start between now() - interval '36 hours' and now() + interval '4 days'),
-    'bets', (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'user_id', b.user_id, 'user', w.name,
-      'live', b.live, 'odds', b.odds, 'stake', b.stake, 'status', b.status, 'payout', b.payout, 'placed', nba.ms(b.placed), 'settled', nba.ms(b.settled),
-      'legs', (select jsonb_agg(jsonb_build_object('game_id', l.game_id, 'market', l.market, 'side', l.side, 'line', l.line, 'odds', l.odds, 'status', l.status,
-        'game', jsonb_build_object('start', nba.ms(g.start), 'state', g.state, 'home', g.data -> 'home', 'away', g.data -> 'away')) order by g.start, g.id)
-        from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id))
-      order by b.placed desc, b.id desc), '[]')
-      from nba.bets b join nba.users w on w.id = b.user_id));
+      'deposited', (select coalesce(sum(amount), 0) from nba.ledger l where l.user_id = x.id and l.kind in ('start', 'topup'))) order by x.id) from nba.users x));
+end $$;
+-- p_live: только идущие (true), только остальные (false), все (null)
+create or replace function nba.games_json(p_live boolean default null) returns jsonb language sql set search_path = '' as $$
+  select coalesce(jsonb_agg(g.data || jsonb_build_object('start', nba.ms(g.start)) order by g.start, g.id), '[]')
+  from nba.games g where g.start between now() - interval '36 hours' and now() + interval '4 days' and (p_live is null or (g.state = 'in') = p_live)
+$$;
+-- p_done: рассчитанные, все матчи которых закончились (true), остальные (false), все (null)
+create or replace function nba.bets_json(p_done boolean default null) returns jsonb language sql set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'user_id', b.user_id, 'user', w.name,
+    'live', b.live, 'odds', b.odds, 'stake', b.stake, 'status', b.status, 'payout', b.payout, 'placed', nba.ms(b.placed), 'settled', nba.ms(b.settled),
+    'legs', (select jsonb_agg(jsonb_build_object('game_id', l.game_id, 'market', l.market, 'side', l.side, 'line', l.line, 'odds', l.odds, 'status', l.status,
+      'game', jsonb_build_object('start', nba.ms(g.start), 'state', g.state, 'home', g.data -> 'home', 'away', g.data -> 'away')) order by g.start, g.id)
+      from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id))
+    order by b.placed desc, b.id desc), '[]')
+  from nba.bets b join nba.users w on w.id = b.user_id
+  where p_done is null or p_done = (b.status not in ('check', 'pending')
+    and not exists (select 1 from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id and g.state <> 'post'))
+$$;
+create or replace function public.nba_state(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u bigint := nba.auth(p_token);
+begin
+  return nba.head_json(u) || jsonb_build_object('games', nba.games_json(), 'bets', nba.bets_json());
+end $$;
+-- Регулярное обновление экрана. p_seen: отпечатки частей, которые у браузера уже есть, {live, games, open, done}.
+-- В parts возвращаются только изменившиеся части вместе с новым отпечатком.
+create or replace function public.nba_poll(p_token text, p_seen jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u bigint := nba.auth(p_token); k text; v jsonb; h text; parts jsonb := '{}';
+begin
+  foreach k in array array['live', 'games', 'open', 'done'] loop
+    v := case k when 'live' then nba.games_json(true) when 'games' then nba.games_json(false) when 'open' then nba.bets_json(false) else nba.bets_json(true) end;
+    h := md5(v::text);
+    if p_seen ->> k is distinct from h then parts := parts || jsonb_build_object(k, jsonb_build_object('h', h, 'v', v)); end if;
+  end loop;
+  return nba.head_json(u) || jsonb_build_object('parts', parts);
 end $$;
 
 -- p_legs: [{game, market, side, odds, line}], одно событие или экспресс. odds и line: то, что игрок
@@ -406,7 +433,7 @@ end $$;
 revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
-  foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_topup(text,text)',
+  foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_topup(text,text)',
                            'nba_place(text,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop

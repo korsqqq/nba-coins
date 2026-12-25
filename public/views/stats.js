@@ -1,5 +1,5 @@
 import { playerStats } from '../stats.js';
-import { esc, euro, pct, odd, tone, plural, betLabel, dot, day } from '../format.js';
+import { esc, euro, pct, odd, tone, plural, betLabel, dot, day, avatar } from '../format.js';
 import { drawChart } from '../chart.js';
 import { teamId } from '../nba.js';
 import { betRow } from './bets.js';
@@ -16,8 +16,8 @@ const form = (f) => `<span class="form" role="img" aria-label="Последни�
 function board(S, all, active) {
   const ranked = [...all].sort((a, b) => b.profit - a.profit || b.count - a.count);
   return `<ul class="card list board">${ranked.map((u, i) => `<li><button data-set="player:${u.id}" aria-pressed="${u.id === active}">
-    <span class="rank num">${i + 1}</span><span class="who"><b>${dot(S, u.id)}${esc(u.name)}</b>${u.form.length ? form(u.form.slice(-5)) : '<span>Пока без рассчитанных ставок</span>'}</span>
-    <span class="end"><b class="num ${tone(u.profit)}">${euro(u.profit, true)}</b><span class="num">на балансе ${euro(u.balance)}</span></span></button></li>`).join('')}</ul>`;
+    <span class="rank num">${i + 1}</span>${avatar(S, u)}<span class="who"><b>${esc(u.name)}</b>${u.form.length ? form(u.form.slice(-5)) : '<span>Пока без рассчитанных ставок</span>'}</span>
+    <span class="end"><b class="num ${tone(u.profit)}">${euro(u.profit, true)}</b><span class="num"><span class="wide">на балансе</span><span class="slim">баланс</span> ${euro(u.balance)}</span></span></button></li>`).join('')}</ul>`;
 }
 function table(title, head, rows) {
   const used = rows.filter((r) => r.count);

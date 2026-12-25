@@ -20,6 +20,10 @@ create table if not exists nba.users (
   id bigint generated always as identity primary key,
   name text not null, name_key text not null unique, hash text not null,
   created timestamptz not null default clock_timestamp());
+-- nick: показывается вместо имени, вход остаётся по name. avatar: маленькая картинка прямо в базе (data:image)
+alter table nba.users add column if not exists nick text;
+alter table nba.users add column if not exists avatar text;
+create unique index if not exists users_nick on nba.users (lower(nick));
 create table if not exists nba.sessions (
   token_hash text primary key,
   user_id bigint not null references nba.users on delete cascade,
@@ -292,7 +296,7 @@ begin
   if length(coalesce(p_password, '')) < 6 then return jsonb_build_object('error', 'Пароль: минимум 6 символов'); end if;
   if octet_length(p_password) > 72 then return jsonb_build_object('error', 'Пароль слишком длинный'); end if;
   if (select count(*) from nba.users) >= s.max_users then return jsonb_build_object('error', 'Свободных мест больше нет'); end if;
-  if exists (select 1 from nba.users where name_key = lower(v_name)) then return jsonb_build_object('error', 'Такое имя уже занято'); end if;
+  if exists (select 1 from nba.users where name_key = lower(v_name) or lower(nick) = lower(v_name)) then return jsonb_build_object('error', 'Такое имя уже занято'); end if;
   insert into nba.users (name, name_key, hash)
   values (v_name, lower(v_name), extensions.crypt(p_password, extensions.gen_salt('bf', 10))) returning id into u;
   insert into nba.ledger (user_id, kind, ref, amount) values (u, 'start', '1', s.start_bonus * 100);
@@ -325,10 +329,10 @@ declare s nba.settings;
 begin
   select * into s from nba.settings;
   return jsonb_build_object(
-    'me', (select jsonb_build_object('id', id, 'name', name, 'balance', nba.balance(id)) from nba.users where id = u),
+    'me', (select jsonb_build_object('id', id, 'name', coalesce(nick, name), 'login', name, 'balance', nba.balance(id)) from nba.users where id = u),
     'rules', jsonb_build_object('start', s.start_bonus, 'topup', s.topup_amount, 'below', s.topup_below), 'now', nba.ms(clock_timestamp()),
     'sync', jsonb_build_object('last', nba.ms(s.last_sync), 'error', s.sync_error),
-    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'balance', nba.balance(x.id),
+    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', coalesce(x.nick, x.name), 'balance', nba.balance(x.id),
       'topups', (select count(*) from nba.ledger l where l.user_id = x.id and l.kind = 'topup'),
       'deposited', (select coalesce(sum(amount), 0) from nba.ledger l where l.user_id = x.id and l.kind in ('start', 'topup'))) order by x.id) from nba.users x));
 end $$;
@@ -345,7 +349,7 @@ create or replace function nba.topped_after(u bigint, b bigint) returns boolean 
 $$;
 -- p_done: рассчитанные, все матчи которых закончились (true), остальные (false), все (null)
 create or replace function nba.bets_json(p_done boolean default null) returns jsonb language sql set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'user_id', b.user_id, 'user', w.name,
+  select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'user_id', b.user_id, 'user', coalesce(w.nick, w.name),
     'live', b.live, 'odds', b.odds, 'stake', b.stake, 'status', b.status, 'payout', b.payout, 'placed', nba.ms(b.placed), 'settled', nba.ms(b.settled),
     'topped', b.status = 'pending' and nba.topped_after(b.user_id, b.id),
     'legs', (select jsonb_agg(jsonb_build_object('game_id', l.game_id, 'market', l.market, 'side', l.side, 'line', l.line, 'odds', l.odds, 'status', l.status,
@@ -356,24 +360,43 @@ create or replace function nba.bets_json(p_done boolean default null) returns js
   where b.status <> 'removed' and (p_done is null or p_done = (b.status not in ('check', 'pending')
     and not exists (select 1 from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id and g.state <> 'post')))
 $$;
+-- Фото игроков: {номер: картинка}
+create or replace function nba.faces_json() returns jsonb language sql set search_path = '' as
+$$ select coalesce(jsonb_object_agg(id::text, avatar), '{}') from nba.users where avatar is not null $$;
 create or replace function public.nba_state(p_token text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare u bigint := nba.auth(p_token);
 begin
-  return nba.head_json(u) || jsonb_build_object('games', nba.games_json(), 'bets', nba.bets_json());
+  return nba.head_json(u) || jsonb_build_object('games', nba.games_json(), 'bets', nba.bets_json(), 'faces', nba.faces_json());
 end $$;
--- Регулярное обновление экрана. p_seen: отпечатки частей, которые у браузера уже есть, {live, games, open, done}.
+-- Регулярное обновление экрана. p_seen: отпечатки частей, которые у браузера уже есть, {live, games, open, done, faces}.
 -- В parts возвращаются только изменившиеся части вместе с новым отпечатком.
 create or replace function public.nba_poll(p_token text, p_seen jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare u bigint := nba.auth(p_token); k text; v jsonb; h text; parts jsonb := '{}';
 begin
-  foreach k in array array['live', 'games', 'open', 'done'] loop
-    v := case k when 'live' then nba.games_json(true) when 'games' then nba.games_json(false) when 'open' then nba.bets_json(false) else nba.bets_json(true) end;
+  foreach k in array array['live', 'games', 'open', 'done', 'faces'] loop
+    v := case k when 'live' then nba.games_json(true) when 'games' then nba.games_json(false) when 'open' then nba.bets_json(false) when 'done' then nba.bets_json(true) else nba.faces_json() end;
     h := md5(v::text);
     if p_seen ->> k is distinct from h then parts := parts || jsonb_build_object(k, jsonb_build_object('h', h, 'v', v)); end if;
   end loop;
   return nba.head_json(u) || jsonb_build_object('parts', parts);
+end $$;
+
+-- Профиль. p_nick: пусто = снова имя для входа. p_avatar: null = не менять, пусто = убрать.
+-- Ник не может совпадать с чужим ником или чужим именем для входа, чтобы никто не выдавал себя за другого.
+create or replace function public.nba_profile(p_token text, p_nick text, p_avatar text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u bigint := nba.auth(p_token); v text := nullif(trim(coalesce(p_nick, '')), '');
+begin
+  perform 1 from nba.settings for update; -- по одному, как и регистрации: имя не займут одновременно
+  if v is not null and (length(v) not between 2 and 20 or v !~ '^[A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9_-]+( [A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9_-]+)*$') then
+    perform nba.fail('Ник: 2–20 букв, цифр, пробелов, _ или -'); end if;
+  if exists (select 1 from nba.users where id <> u and (name_key = lower(v) or lower(nick) = lower(v))) then perform nba.fail('Такой ник уже занят'); end if;
+  if length(p_avatar) > 30000 then perform nba.fail('Фото слишком большое'); end if;
+  if p_avatar <> '' and p_avatar !~ '^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+={0,2}$' then perform nba.fail('Не получилось прочитать фото'); end if;
+  update nba.users set nick = case when v = name then null else v end, avatar = case when p_avatar is null then avatar else nullif(p_avatar, '') end where id = u;
+  return public.nba_state(p_token);
 end $$;
 
 -- p_legs: [{game, market, side, odds, line}], одно событие или экспресс. odds и line: то, что игрок
@@ -480,7 +503,7 @@ revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
   foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_topup(text,text)',
-                           'nba_place(text,uuid,jsonb,int)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
+                           'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop
       if exists (select 1 from pg_roles where rolname = r) then

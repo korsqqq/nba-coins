@@ -1,11 +1,11 @@
 import { api } from './api.js';
-import { $, esc, euro, odd, pickLabel, betLabel, totalOdds, plural, canBet } from './format.js';
+import { $, esc, euro, odd, pickLabel, betLabel, avatar, totalOdds, plural, canBet } from './format.js';
 import { gamesView } from './views/games.js';
 import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
 import { tableView, tableMounted } from './views/table.js';
 import { openTeam } from './views/team.js';
-import { meView, avatar, lockReason } from './views/me.js';
+import { meView, lockReason } from './views/me.js';
 
 const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView] };
 const TABS = Object.keys(VIEWS).filter((k) => k !== 'me'); // в кабинет ведёт имя в шапке
@@ -133,6 +133,33 @@ function topupSheet() {
   async () => [await api.topup($('input', sheet).value), `Баланс пополнен на ${S.rules.topup} €`]);
   $('input', sheet).focus();
 }
+// квадрат из середины фото, 128 на 128: на сервер уходит несколько килобайт
+async function shrink(file) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('Это фото не открывается, попробуй JPG или PNG'); });
+  const c = document.createElement('canvas'), n = Math.min(img.width, img.height), x = c.getContext('2d');
+  c.width = c.height = 128;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, 128, 128);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+function profileSheet() {
+  closeSheet();
+  let photo; // undefined: не меняли, '': убрали
+  openSheet('profile', `<div class="what"><b>Ник и фото</b><span>Их видят все игроки. Вход остаётся по имени ${esc(S.me.login)}.</span></div>
+    <div class="row"><span id="face"></span><label class="chip file">Выбрать фото<input class="sr" type="file" accept="image/*"></label><button type="button" class="link" data-noface>Убрать</button></div>
+    <div class="row"><input id="nick" aria-label="Ник" placeholder="${esc(S.me.login)}" maxlength="20" autocomplete="off" value="${esc(S.me.name)}"><button class="primary">Сохранить</button></div>`,
+  async () => [await api.profile({ nick: $('#nick').value, avatar: photo }), 'Профиль сохранён']);
+  const show = () => { const src = photo ?? S.faces?.[S.me.id]; $('#face').innerHTML = avatar(S, S.me, 64, src ?? ''); $('[data-noface]', sheet).hidden = !src; };
+  show();
+  $('[data-noface]', sheet).onclick = () => { photo = ''; show(); };
+  $('[type=file]', sheet).onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try { const p = await shrink(file); if (sheetMode === 'profile') { photo = p; show(); } } catch (err) { toast(err.message); }
+  };
+}
 // линия обновилась: купон не должен молча держать старые коэффициенты
 function syncPicks() {
   if (!ui.picks.length) return;
@@ -180,6 +207,7 @@ app.addEventListener('click', async (e) => {
     if (!bet || why) { toast(why ?? 'Этой ставки уже нет'); render(); } else change ? changeBet(bet) : removeSheet(bet);
   } else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team);
   else if ('topup' in b.dataset) topupSheet();
+  else if ('profile' in b.dataset) profileSheet();
   else if ('out' in b.dataset) { S = null; ui.tab = 'games'; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }
 });
 let resizeTimer;

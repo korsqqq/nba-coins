@@ -10,6 +10,7 @@ export function collector() {
         ...head,
         games: [...list('live'), ...list('games')].sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1)),
         bets: [...list('open'), ...list('done')].sort((a, b) => b.placed - a.placed || b.id - a.id),
+        faces: have.faces?.v ?? {}, // фото игроков
       };
     },
   };

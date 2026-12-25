@@ -27,6 +27,8 @@ export const totalOdds = (legs) => Math.round(legs.reduce((p, l) => (p * l.odds)
 const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 export const colorOf = (S, id) => COLORS[S.users.findIndex((u) => u.id === id)] ?? '#a9b0d0';
 export const dot = (S, id) => `<i class="key" style="background:${colorOf(S, id)}"></i>`;
+// фото игрока, а без него первая буква. Цвет тот же, что на графике
+export const avatar = (S, u, w = 40, src = S.faces?.[u.id]) => `<i class="avatar" aria-hidden="true" style="--w:${w}px;--c:${colorOf(S, u.id)}">${src ? `<img src="${esc(src)}" alt="">` : esc([...u.name][0].toUpperCase())}</i>`;
 export const betResult = (b) => (b.status === 'won' ? `<b class="good num">✓ ${euro(b.payout - b.stake * 100, true)}</b>`
   : b.status === 'lost' ? `<b class="bad num">✕ ${euro(-b.stake * 100)}</b>`
   : b.status === 'push' ? '<b>↺ Возврат</b>' : b.status === 'void' ? '<b>↺ Отменена, деньги вернулись</b>'

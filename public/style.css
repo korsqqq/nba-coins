@@ -33,7 +33,11 @@ header { display: flex; align-items: center; gap: 20px; padding: 16px 0; }
 .tabs [aria-current] { background: var(--raised); color: #fff; }
 .wallet { margin-left: auto; display: flex; align-items: center; gap: 10px; text-align: right; line-height: 1.25; border-radius: 999px; padding: 4px 4px 4px 14px; }
 .wallet:hover, .wallet[aria-current] { background: var(--raised); }
-.avatar { flex: none; display: grid; place-items: center; width: var(--w); height: var(--w); border-radius: 50%; font-style: normal; font-weight: 700; font-size: calc(var(--w) * .45); color: #0b0e24; }
+.avatar { flex: none; display: grid; place-items: center; width: var(--w); height: var(--w); border-radius: 50%; font-style: normal; font-weight: 700; font-size: calc(var(--w) * .45); color: #0b0e24; background: var(--c); overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; border: 2px solid var(--c); border-radius: 50%; }
+.file { cursor: pointer; }
+.file:focus-within { outline: 2px solid #fff; }
+[hidden] { display: none !important; }
 .wallet b { font-size: 20px; }
 .link { color: var(--muted); padding: 8px 4px; }
 .link:hover { color: #fff; }
@@ -85,6 +89,7 @@ button.team:hover { background: #ffffff14; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .list li:has(.legs) { align-items: flex-start; }
 .segment { scrollbar-width: none; }
+.slim { display: none; }
 .board { padding: 4px; }
 .board li { padding: 2px 0; }
 .board button { width: 100%; padding: 12px; border-radius: 12px; }
@@ -208,8 +213,9 @@ button.person:hover b { text-decoration: underline; }
 .scroll td:last-child { font-weight: 400; }
 .page dl { columns: 1; }
 
-.profile { display: flex; align-items: center; gap: 14px; }
-.profile h1 { flex: 1; min-width: 0; font-size: 24px; overflow-wrap: anywhere; }
+.profile { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.profile .acts { display: flex; gap: 8px; }
+.profile h1 { flex: 1; min-width: 120px; font-size: 24px; overflow-wrap: anywhere; }
 .profile ~ .tiles { margin-bottom: 0; }
 .profile ~ .tiles b { font-size: clamp(16px, 4.6vw, 24px); white-space: nowrap; }
 .list div > .acts { display: flex; gap: 8px; margin-top: 10px; }
@@ -240,6 +246,8 @@ button.person:hover b { text-decoration: underline; }
   .sheet { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .tabs button { font-size: 15px; }
   .wide { display: none; }
+  .slim { display: inline; }
+  .board button { gap: 10px; padding: 12px 8px; }
   .scroll table { font-size: 13px; }
   .scroll thead th { font-size: 12px; }
   .scroll td, .scroll th { padding-left: 5px; }

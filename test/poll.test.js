@@ -28,8 +28,10 @@ test('обновления по частям', async () => {
     assert.deepEqual(mine, full);
     return sent;
   };
-  assert.deepEqual(await poll(), ['done', 'games', 'live', 'open']);
+  assert.deepEqual(await poll(), ['done', 'faces', 'games', 'live', 'open']);
   assert.deepEqual(await poll(), []);
+  await q("select public.nba_profile($1, '', 'data:image/jpeg;base64,/9j/AAAA')", t);
+  assert.deepEqual(await poll(), ['faces']);
   await place('1'); await place('2', '3'); await place('3');
   assert.deepEqual(await poll(), ['open']);
   await set('1', 'in', 10, 5);

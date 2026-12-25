@@ -211,6 +211,7 @@ button.person:hover b { text-decoration: underline; }
 .profile { display: flex; align-items: center; gap: 14px; }
 .profile h1 { flex: 1; min-width: 0; font-size: 24px; overflow-wrap: anywhere; }
 .profile ~ .tiles { margin-bottom: 0; }
+.profile ~ .tiles b { font-size: clamp(16px, 4.6vw, 24px); white-space: nowrap; }
 .list div > .acts { display: flex; gap: 8px; margin-top: 10px; }
 .acts .chip { padding: 10px 14px; font-weight: 600; font-size: 14px; }
 .chip:hover { background: #ffffff26; }

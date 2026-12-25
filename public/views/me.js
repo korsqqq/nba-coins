@@ -22,7 +22,7 @@ export function meView(S, ui) {
   const mine = S.bets.filter((b) => b.user_id === S.me.id), open = mine.filter(isOpen), done = mine.filter((b) => !isOpen(b));
   const list = ui.mine === 'done' ? done : open;
   const sum = (f) => open.reduce((s, b) => s + f(b), 0);
-  const tiles = [['На балансе', euro(S.me.balance)], ['В игре', euro(sum((b) => b.stake * 100))], ['Если всё зайдёт', euro(sum((b) => b.stake * b.odds))]];
+  const tiles = [['На балансе', euro(S.me.balance)], ['В игре', euro(sum((b) => b.stake * 100))], ['Выплата до', euro(sum((b) => b.stake * b.odds))]];
   return `<section class="card"><div class="profile">${avatar(S, S.me, 56)}<h1>${esc(S.me.name)}</h1><button class="chip" data-out>Выйти</button></div>
     <div class="tiles">${tiles.map(([k, v]) => `<div><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div></section>
     <div class="segment" role="group" aria-label="Какие ставки показать">${[['open', `Активные (${open.length})`], ['done', `История (${done.length})`]].map(([k, n]) => `<button data-set="mine:${k}" aria-pressed="${ui.mine === k}">${n}</button>`).join('')}</div>

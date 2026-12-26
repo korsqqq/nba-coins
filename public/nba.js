@@ -1,5 +1,6 @@
 // Справка о командах: таблица, травмы, матчи. Браузер берёт её прямо у ESPN, ключ не нужен.
 // На ставки и деньги эти данные не влияют, всё важное проверяет база.
+import { parseMatch } from './live.js';
 const HOST = 'https://site.api.espn.com/apis/', WEB = 'https://site.web.api.espn.com/apis/';
 const IDS = { ATL: 1, BOS: 2, BKN: 17, CHA: 30, CHI: 4, CLE: 5, DAL: 6, DEN: 7, DET: 8, GS: 9, HOU: 10, IND: 11, LAC: 12, LAL: 13, MEM: 29, MIA: 14,
   MIL: 15, MIN: 16, NO: 3, NY: 18, OKC: 25, ORL: 19, PHI: 20, PHX: 21, POR: 22, SAC: 23, SA: 24, TOR: 28, UTAH: 26, WSH: 27 };
@@ -120,5 +121,6 @@ export const nba = {
     return { failed: r.filter((x) => x.status === 'rejected').length,
       games: r.flatMap((x) => x.value ?? []).filter((g) => g.start >= since).sort((a, b) => b.start - a.start || (a.id < b.id ? -1 : 1)) };
   },
+  match: (id) => get(`${NBA}summary?event=${id}`, parseMatch, 0.1),
   schedule: (id) => get(`${NBA}teams/${id}/schedule`, (j) => parseSchedule(j, id), 5),
 };

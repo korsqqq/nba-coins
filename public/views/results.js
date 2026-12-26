@@ -9,7 +9,7 @@ function details(g) {
   const row = (t) => `<tr><th scope="row">${esc(t.abbr)}</th>${t.parts.map((v) => `<td>${v}</td>`).join('')}<td>${t.score}</td></tr>`;
   const best = (t) => `<div><button class="link" data-team="${esc(t.id)}">${esc(t.name)} ›</button>${t.leaders.map((l) => `<p><b class="num">${esc(l.value)}</b> ${plural(Number(l.value), ...LEAD[l.kind])}<small>${esc(l.name)}</small></p>`).join('')}</div>`;
   return `<div class="inside result">${parts.length ? `<div class="scroll"><table><thead><tr><th>Четверти</th>${parts.map((p) => `<th>${p}</th>`).join('')}<th>Итог</th></tr></thead><tbody>${row(g.home)}${row(g.away)}</tbody></table></div>` : ''}
-    <h3>Лучшие в матче</h3><div class="best">${best(g.home)}${best(g.away)}</div></div>`;
+    <h3>Лучшие в матче</h3><div class="best">${best(g.home)}${best(g.away)}</div><button class="chip more" data-match="${esc(g.id)}">Ход игры, статистика, графики</button></div>`;
 }
 function game(g, open) {
   const key = `game:${g.id}`, on = open.has(key);

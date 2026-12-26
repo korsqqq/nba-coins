@@ -23,6 +23,7 @@ function card(S, g, picks) {
   const bets = S.bets.flatMap((b) => b.legs.filter((l) => l.game_id === g.id).map((l) => ({ b, l })));
   return `<article class="card game">
     <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
+    ${played ? `<button class="chip more" data-match="${esc(g.id)}">Ход игры, статистика, графики</button>` : ''}
     ${canBet(g) ? markets(g, picks) + (g.odds.live ? '<p class="note">Расчётные кэфы по счёту и времени, не букмекерские</p>' : '')
       : soon(g) ? '<p class="note">Коэффициенты появятся ближе к матчу</p>' : g.state === 'in' ? '<p class="note">Приём лайва закрыт</p>' : ''}
     ${bets.length ? `<ul class="mini">${bets.map(({ b, l }) => `<li>${dot(S, b.user_id)}<span>${esc(b.user)}: ${esc(pickLabel(l, g))}, ${b.legs.length > 1 ? 'в экспрессе' : `${b.stake} € × ${odd(b.odds)}`}</span>${b.legs.length > 1 ? legMark(l) : betResult(b)}</li>`).join('')}</ul>` : ''}</article>`;

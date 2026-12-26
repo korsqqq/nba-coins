@@ -5,6 +5,7 @@ import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
 import { tableView, tableMounted } from './views/table.js';
 import { openTeam } from './views/team.js';
+import { openMatch } from './views/match.js';
 import { newsView } from './views/news.js';
 import { meView, lockReason } from './views/me.js';
 
@@ -192,7 +193,7 @@ function syncPicks() {
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !S) return;
-  const { tab, set, pick, team, fold, change, remove } = b.dataset;
+  const { tab, set, pick, team, match, fold, change, remove } = b.dataset;
   if (tab && tab !== ui.tab) {
     const keys = Object.keys(VIEWS), dir = Math.sign(keys.indexOf(tab) - keys.indexOf(ui.tab));
     ui.tab = tab; hideSheet(); render(dir); scrollTo(0, 0);
@@ -216,7 +217,7 @@ app.addEventListener('click', async (e) => {
   } else if (change || remove) {
     const bet = S.bets.find((x) => x.id === Number(change ?? remove)), why = bet && lockReason(bet);
     if (!bet || why) { toast(why ?? 'Этой ставки уже нет'); render(); } else change ? changeBet(bet) : removeSheet(bet);
-  } else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team);
+  } else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team); else if (match) openMatch(match);
   else if ('topup' in b.dataset) topupSheet();
   else if ('profile' in b.dataset) profileSheet();
   else if ('out' in b.dataset) { S = null; ui.tab = 'games'; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }

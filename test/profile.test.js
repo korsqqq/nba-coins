@@ -48,7 +48,7 @@ test('профиль', async () => {
   await db.exec(core);
   await deny(official(a, 1, 'Василий'), /админ/);
   s = await official(k, 1, ' Василий П. ');
-  assert.deepEqual([s.me.admin, s.users[0].name, s.users[0].official], [true, 'Василий П. (Вася)', 'Василий П.']);
+  assert.deepEqual([s.me.admin, s.users[0].name, s.users[0].official], [true, 'Василий П.', 'Василий П.']);
   s = await save(a, 'Данк');
   assert.deepEqual([s.me.name, s.me.nick, s.me.admin], ['Василий П. (Данк)', 'Данк', false]);
   await official(k, 1, 'Василий');

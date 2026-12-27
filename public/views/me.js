@@ -18,7 +18,7 @@ function actions(b) {
     : `<div class="acts"><button class="chip" data-change="${b.id}">Изменить</button><button class="chip bad" data-remove="${b.id}">Удалить</button></div>`;
 }
 // видит только админ, права всё равно проверяет база
-const names = (S) => (S.me.admin ? `<h2>Имена игроков</h2><ul class="card list">${S.users.map((u) => `<li><div><b>${esc(u.official ?? 'Имя не задано')}</b><span>Ник: ${esc(u.nick)}</span></div><button class="chip" data-official="${u.id}" aria-label="Изменить имя: ${esc(u.name)}">Изменить</button></li>`).join('')}</ul>` : '');
+const names = (S) => (S.me.admin ? `<h2>Имена игроков</h2><ul class="card list">${S.users.map((u) => `<li><div><b>${esc(u.official ?? 'Имя не задано')}</b><span>${u.nicked ? 'Ник' : 'Логин'}: ${esc(u.nick)}</span></div><button class="chip" data-official="${u.id}" aria-label="Изменить имя: ${esc(u.name)}">Изменить</button></li>`).join('')}</ul>` : '');
 export function meView(S, ui) {
   const mine = S.bets.filter((b) => b.user_id === S.me.id), open = mine.filter(isOpen), done = mine.filter((b) => !isOpen(b));
   const list = ui.mine === 'done' ? done : open;

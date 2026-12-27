@@ -499,11 +499,12 @@ $$ delete from nba.sessions where token_hash = encode(extensions.digest(coalesce
 create or replace function nba.ms(t timestamptz) returns bigint language sql immutable set search_path = '' as
 $$ select (extract(epoch from t) * 1000)::bigint $$;
 
--- Имя на сайте: «Официальное (ник)». Без официального просто ник, без ника имя для входа
+-- Имя на сайте: «Официальное (ник)», без ника просто официальное: имя для входа в скобках не показываем.
+-- Без официального ник, без ника имя для входа
 create or replace function nba.shown(w nba.users) returns text language sql immutable set search_path = '' as $$
   select case when w.official is null then coalesce(w.nick, w.name)
-    when lower(w.official) = lower(coalesce(w.nick, w.name)) then w.official
-    else w.official || ' (' || coalesce(w.nick, w.name) || ')' end
+    when w.nick is null or lower(w.official) = lower(w.nick) then w.official
+    else w.official || ' (' || w.nick || ')' end
 $$;
 -- Игрок, правила и балансы: мало весит, отдаётся всегда
 create or replace function nba.head_json(u bigint) returns jsonb language plpgsql set search_path = '' as $$
@@ -514,7 +515,7 @@ begin
     'me', (select jsonb_build_object('id', m.id, 'name', nba.shown(m), 'nick', coalesce(m.nick, m.name), 'login', m.name, 'admin', m.admin, 'balance', nba.balance(m.id)) from nba.users m where m.id = u),
     'rules', jsonb_build_object('start', s.start_bonus, 'topup', s.topup_amount, 'below', s.topup_below), 'now', nba.ms(clock_timestamp()),
     'sync', jsonb_build_object('last', nba.ms(s.last_sync), 'error', s.sync_error),
-    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'official', x.official, 'balance', nba.balance(x.id),
+    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'nicked', x.nick is not null, 'official', x.official, 'balance', nba.balance(x.id),
       'topups', (select count(*) from nba.ledger l where l.user_id = x.id and l.kind = 'topup'),
       'deposited', (select coalesce(sum(amount), 0) from nba.ledger l where l.user_id = x.id and l.kind in ('start', 'topup'))) order by x.id) from nba.users x));
 end $$;

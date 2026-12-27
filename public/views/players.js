@@ -40,7 +40,7 @@ export function playersList(ctx) {
   if (ui.view === 'player') return byTeam(ctx, found(ctx), (p) => `<li><button class="person" data-open-player="${esc(p.id)}">${face(p, 52)}<span><b>${esc(p.name)}</b><small>${POS[p.pos] ?? ''}</small></span></button><i class="arrow" aria-hidden="true">›</i></li>`);
   const list = found(ctx).filter((p) => P.lines.some((l) => l.player === p.id && l.market === ui.market)).sort((a, b) => strength(ctx, b.id) - strength(ctx, a.id));
   return byTeam(ctx, list, (p) => { const { main, more } = linesOf(P, p.id, ui.market);
-    return `<li><div class="prop"><div class="person">${face(p, 48)}<span><b>${esc(p.name)}</b><small>${POS[p.pos] ?? ''}</small></span></div><div class="odds">${main.map((l) => button(ctx, l)).join('')}</div></div>${extra(ctx, p.id, ui.market, more, true)}</li>`; });
+    return `<li><div class="prop"><button class="person" data-open-player="${esc(p.id)}">${face(p, 48)}<span><b>${esc(p.name)}</b><small>${POS[p.pos] ?? ''}</small></span></button><div class="odds">${main.map((l) => button(ctx, l)).join('')}</div></div>${extra(ctx, p.id, ui.market, more, true)}</li>`; });
 }
 function page(ctx, p) {
   const { P } = ctx, g = logs.get(p.id), team = p.team === ctx.home.id ? ctx.home : ctx.away;

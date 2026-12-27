@@ -112,7 +112,12 @@ box().addEventListener('click', (e) => {
   if ('swap' in d) return slip.swap(); if ('keep' in d) return slip.keep(); if ('slip' in d) return slip.open();
   if (d.view) { u.view = d.view; return show(); }
   if (d.lines) { if (!u.open.delete(d.lines)) { u.open.add(d.lines); needLog(d.lines.split(':')[0], refreshMatch); } return show(); }
-  if ('openPlayer' in d) { u.player = d.openPlayer || null; needLog(u.player, refreshMatch); show(); if (u.player) box().querySelector('.match-part').scrollIntoView(); return; }
+  if ('openPlayer' in d) { // назад возвращает на то же место списка
+    if (d.openPlayer) u.back = box().scrollTop;
+    u.player = d.openPlayer || null; needLog(u.player, refreshMatch); show();
+    if (u.player) box().querySelector('.match-part').scrollIntoView(); else box().scrollTop = u.back ?? 0;
+    return;
+  }
   if (!d.ui) return;
   const [k, v] = b.dataset.ui.split(':');
   // последняя четверть выбирается как «текущая»: когда начнётся новая, лента перейдёт на неё

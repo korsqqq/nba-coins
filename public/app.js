@@ -160,7 +160,7 @@ function profileSheet() {
   let photo; // undefined: не меняли, '': убрали
   openSheet('profile', `<div class="what"><b>Ник и фото</b><span>Их видят все игроки. Вход остаётся по имени ${esc(S.me.login)}.</span></div>
     <div class="row"><span id="face"></span><label class="chip file">Выбрать фото<input class="sr" type="file" accept="image/*"></label><button type="button" class="link" data-noface>Убрать</button></div>
-    <div class="row"><input id="nick" aria-label="Ник" placeholder="${esc(S.me.login)}" maxlength="20" autocomplete="off" value="${esc(S.me.name)}"><button class="primary">Сохранить</button></div>`,
+    <div class="row"><input id="nick" aria-label="Ник" placeholder="${esc(S.me.login)}" maxlength="20" autocomplete="off" value="${esc(S.me.nick ?? S.me.name)}"><button class="primary">Сохранить</button></div>`,
   async () => [await api.profile({ nick: $('#nick').value, avatar: photo }), 'Профиль сохранён']);
   const show = () => { const src = photo ?? S.faces?.[S.me.id]; $('#face').innerHTML = avatar(S, S.me, 64, src ?? ''); $('[data-noface]', sheet).hidden = !src; };
   show();
@@ -171,6 +171,13 @@ function profileSheet() {
     if (!file) return;
     try { const p = await shrink(file); if (sheetMode === 'profile') { photo = p; show(); } } catch (err) { toast(err.message); }
   };
+}
+function officialSheet(u) {
+  closeSheet();
+  openSheet('official', `<div class="what"><b>Официальное имя</b><span>Ник игрока: ${esc(u.nick)}. На сайте будет «Имя (${esc(u.nick)})». Пустое поле уберёт имя.</span></div>
+    <div class="row"><input aria-label="Официальное имя" placeholder="Имя" maxlength="30" autocomplete="off" value="${esc(u.official ?? '')}"><button class="primary">Сохранить</button></div>`,
+  async () => [await api.official(u.id, $('input', sheet).value), 'Имя сохранено']);
+  $('input', sheet).focus();
 }
 // линия обновилась: купон не должен молча держать старые коэффициенты
 function syncPicks() {
@@ -193,7 +200,7 @@ function syncPicks() {
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !S) return;
-  const { tab, set, pick, team, match, fold, change, remove } = b.dataset;
+  const { tab, set, pick, team, match, fold, change, remove, official } = b.dataset;
   if (tab && tab !== ui.tab) {
     const keys = Object.keys(VIEWS), dir = Math.sign(keys.indexOf(tab) - keys.indexOf(ui.tab));
     ui.tab = tab; hideSheet(); render(dir); scrollTo(0, 0);
@@ -217,7 +224,8 @@ app.addEventListener('click', async (e) => {
   } else if (change || remove) {
     const bet = S.bets.find((x) => x.id === Number(change ?? remove)), why = bet && lockReason(bet);
     if (!bet || why) { toast(why ?? 'Этой ставки уже нет'); render(); } else change ? changeBet(bet) : removeSheet(bet);
-  } else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team); else if (match) openMatch(match);
+  } else if (official) officialSheet(S.users.find((u) => u.id === Number(official)));
+  else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team); else if (match) openMatch(match);
   else if ('topup' in b.dataset) topupSheet();
   else if ('profile' in b.dataset) profileSheet();
   else if ('out' in b.dataset) { S = null; ui.tab = 'games'; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }

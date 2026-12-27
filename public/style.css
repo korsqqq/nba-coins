@@ -210,6 +210,11 @@ input::placeholder { color: var(--muted); }
 #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 24px); }
 #toast div { background: #cfdcff; color: var(--ink); border-radius: 22px; padding: 11px 20px; font-weight: 500; box-shadow: 0 6px 24px #0b103599; }
 
+/* длинные имена не ломают шапку и переключатели */
+.segment button, .wallet small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet small { max-width: 44vw; }
+.segment button { flex: none; }
+
 /* таблица и результаты */
 .standings h2 { margin: 0 0 8px; }
 .standings th:nth-child(2) { text-align: left; width: 100%; }

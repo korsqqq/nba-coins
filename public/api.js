@@ -43,6 +43,7 @@ export const api = {
   topup: (code) => rpc('nba_topup', { p_token: token.get(), p_code: code }),
   // avatar: undefined = не менять, '' = убрать
   profile: ({ nick, avatar }) => rpc('nba_profile', { p_token: token.get(), p_nick: nick, p_avatar: avatar ?? null }),
+  official: (id, name) => rpc('nba_official', { p_token: token.get(), p_user: id, p_name: name }), // только админ
   remove: (id) => rpc('nba_remove', { p_token: token.get(), p_bet: id }),
   // change: номер ставки, которую заменяет эта
   bet: ({ key, legs, stake, change }) => rpc(change ? 'nba_change' : 'nba_place', {

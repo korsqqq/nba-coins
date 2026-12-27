@@ -41,5 +41,27 @@ test('профиль', async () => {
 
   s = await save(a, '', '');
   assert.deepEqual([s.me.name, s.faces], ['Вася', {}]);
+  // официальное имя: задаёт только админ, ник остаётся в скобках
+  const official = async (t, id, n) => (await q('select public.nba_official($1, $2, $3) r', t, id, n))[0].r;
+  const k = (await reg('Kors')).token;
+  await deny(official(k, 1, 'Василий'), /админ/); // флаг ставит только скрипт
+  await db.exec(core);
+  await deny(official(a, 1, 'Василий'), /админ/);
+  s = await official(k, 1, ' Василий П. ');
+  assert.deepEqual([s.me.admin, s.users[0].name, s.users[0].official], [true, 'Василий П. (Вася)', 'Василий П.']);
+  s = await save(a, 'Данк');
+  assert.deepEqual([s.me.name, s.me.nick, s.me.admin], ['Василий П. (Данк)', 'Данк', false]);
+  await official(k, 1, 'Василий');
+  await deny(save(b, 'василий'), /занят/); // чужое официальное имя не взять ни ником, ни при регистрации
+  assert.match((await reg('Василий')).error, /занято/);
+  await deny(official(k, 1, 'Петя'), /занято/);
+  await deny(official(k, 1, '<b>'), /Имя/);
+  await deny(official(k, 99, 'Никто'), /не найден/);
+  s = await official(k, 1, 'данк');
+  assert.equal(s.users[0].name, 'данк'); // совпало с ником: скобки не нужны
+  s = await official(k, 1, '');
+  assert.deepEqual([s.users[0].name, s.users[0].official], ['Данк', null]);
+  assert.equal((await q("select has_function_privilege('anon', 'public.nba_official(text,bigint,text)', 'execute') r"))[0].r, true);
+
   await assert.rejects(save('x', 'Кто'), (e) => e.code === 'PT401');
 });

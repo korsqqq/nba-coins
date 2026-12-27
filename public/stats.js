@@ -14,9 +14,9 @@ export function totals(bets) {
   };
 }
 
-const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал'], ['express', 'Экспресс'], ['live', 'Лайв']];
+const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал'], ['player', 'Игроки'], ['express', 'Экспресс'], ['live', 'Лайв']];
 // тип купона: рынок единственного события или экспресс
-const kind = (b) => (b.live ? 'live' : b.legs.length > 1 ? 'express' : b.legs[0].market);
+const kind = (b) => (b.live ? 'live' : b.legs.length > 1 ? 'express' : b.legs[0].player_id ? 'player' : b.legs[0].market);
 export const isOpen = (b) => b.status === 'pending' || b.status === 'check';
 const ODDS = [['до 1.50', 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['3.00–9.99', 300, 1000], ['от 10.00', 1000, Infinity]];
 
@@ -30,7 +30,7 @@ function byKey(list, key) {
 // Выборы команд: победа или фора, в ординарах и в экспрессах. Деньги считаются только по ординарам:
 // выигрыш экспресса нельзя честно поделить между командами.
 function teamStats(done) {
-  const picks = done.flatMap((b) => b.legs.filter((l) => l.market !== 'total').map((l) => ({ b, l, team: l.game[l.side] })));
+  const picks = done.flatMap((b) => b.legs.filter((l) => l.market !== 'total' && !l.player_id).map((l) => ({ b, l, team: l.game[l.side] })));
   return byKey(picks, (p) => p.team.name).map(([name, list]) => ({
     ...totals(list.filter((p) => p.b.legs.length === 1).map((p) => p.b)), name, abbr: list[0].team.abbr, logo: list[0].team.logo,
     hit: list.filter((p) => p.l.status === 'won').length, tried: list.filter((p) => p.l.status === 'won' || p.l.status === 'lost').length,

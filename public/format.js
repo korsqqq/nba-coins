@@ -17,7 +17,10 @@ export const day = (t) => {
   const d = Math.round((mid(t) - mid(Date.now())) / 864e5);
   return ({ '-1': 'Вчера, ', 0: 'Сегодня, ', 1: 'Завтра, ' }[d] ?? '') + date(t);
 };
-export const pickLabel = (b, g) => (b.market === 'total' ? `Тотал ${b.side === 'over' ? 'больше' : 'меньше'} ${b.line}`
+const PROP = { pts: 'очки', reb: 'подборы', ast: 'передачи', tpm: 'трёхочковые', stl: 'перехваты', blk: 'блокшоты', pra: 'очки + подборы + передачи', pr: 'очки + подборы', pa: 'очки + передачи', ra: 'подборы + передачи', dd: 'дабл-дабл', td: 'трипл-дабл' };
+// ставка на игрока: в купоне имя лежит в name, в принятой ставке в player
+const propLabel = (b) => `${b.name ?? b.player}: ${PROP[b.market] ?? b.market}${b.side === 'yes' ? '' : b.side === 'atleast' ? ` ${b.line}+` : ` ${b.side === 'over' ? 'больше' : 'меньше'} ${b.line}`}`;
+export const pickLabel = (b, g) => (b.player ? propLabel(b) : b.market === 'total' ? `Тотал ${b.side === 'over' ? 'больше' : 'меньше'} ${b.line}`
   : b.market === 'ml' ? `Победа ${g[b.side].name}` : `Фора ${g[b.side].name} ${line(b.line)}`);
 export const betLabel = (b) => (b.legs.length > 1 ? `Экспресс, ${b.legs.length} ${plural(b.legs.length, 'событие', 'события', 'событий')}` : pickLabel(b.legs[0], b.legs[0].game));
 export const legMark = (l) => ({ won: '<b class="good">✓<span class="sr"> зашло</span></b>', lost: '<b class="bad">✕<span class="sr"> не зашло</span></b>', push: '<b>↺<span class="sr"> возврат</span></b>', pending: '<b class="wait">·<span class="sr"> ждём</span></b>' }[l.status]);

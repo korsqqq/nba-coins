@@ -4,7 +4,7 @@ import { teamId } from '../nba.js';
 const soon = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
 
 function button(g, picks, market, side, label) {
-  const on = picks.some((p) => p.gameId === g.id && p.market === market && p.side === side);
+  const on = picks.some((p) => !p.player && p.gameId === g.id && p.market === market && p.side === side);
   return `<button class="odd" aria-pressed="${Boolean(on)}" data-pick="${esc([g.id, market, side].join('|'))}"><span>${esc(label)}</span><b>${odd(g.odds[market][side].odds)}</b></button>`;
 }
 function markets(g, picks) {
@@ -23,7 +23,7 @@ function card(S, g, picks) {
   const bets = S.bets.flatMap((b) => b.legs.filter((l) => l.game_id === g.id).map((l) => ({ b, l })));
   return `<article class="card game">
     <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
-    ${played ? `<button class="chip more" data-match="${esc(g.id)}">Ход игры, статистика, графики</button>` : ''}
+    ${played ? `<button class="chip more" data-match="${esc(g.id)}">Ход игры, статистика, графики</button>` : soon(g) && g.props ? `<button class="chip more" data-match="${esc(g.id)}">Ставки на игроков</button>` : ''}
     ${canBet(g) ? markets(g, picks) + (g.odds.live ? '<p class="note">Расчётные кэфы по счёту и времени, не букмекерские</p>' : '')
       : soon(g) ? '<p class="note">Коэффициенты появятся ближе к матчу</p>' : g.state === 'in' ? '<p class="note">Приём лайва закрыт</p>' : ''}
     ${bets.length ? `<ul class="mini">${bets.map(({ b, l }) => `<li>${dot(S, b.user_id)}<span>${esc(b.user)}: ${esc(pickLabel(l, g))}, ${b.legs.length > 1 ? 'в экспрессе' : `${b.stake} € × ${odd(b.odds)}`}</span>${b.legs.length > 1 ? legMark(l) : betResult(b)}</li>`).join('')}</ul>` : ''}</article>`;

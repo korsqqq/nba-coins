@@ -43,10 +43,11 @@ export const api = {
   topup: (code) => rpc('nba_topup', { p_token: token.get(), p_code: code }),
   // avatar: undefined = не менять, '' = убрать
   profile: ({ nick, avatar }) => rpc('nba_profile', { p_token: token.get(), p_nick: nick, p_avatar: avatar ?? null }),
+  props: (game) => rpc('nba_props', { p_token: token.get(), p_game: game }),
   remove: (id) => rpc('nba_remove', { p_token: token.get(), p_bet: id }),
   // change: номер ставки, которую заменяет эта
   bet: ({ key, legs, stake, change }) => rpc(change ? 'nba_change' : 'nba_place', {
     p_token: token.get(), p_key: key, p_stake: stake, ...(change && { p_bet: change }),
-    p_legs: legs.map((l) => ({ game: l.gameId, market: l.market, side: l.side, odds: l.odds, line: l.line })),
+    p_legs: legs.map((l) => ({ game: l.gameId, market: l.market, side: l.side, odds: l.odds, line: l.line, ...(l.player && { player: l.player }) })),
   }),
 };

@@ -3,9 +3,11 @@ import { groupBets, isOpen } from '../stats.js';
 
 const match = (g) => `${esc(g.home.name)} – ${esc(g.away.name)}, ${g.state === 'pre' ? `${date(g.start)}, ${time(g.start)}` : `<span class="num">${g.home.score}:${g.away.score}</span>`}`;
 
+// сколько игрок набрал на самом деле
+const fact = (l) => (!l.player_id || l.status === 'pending' ? '' : l.actual === null ? ', игрок не вышел или матч отменён' : l.market === 'dd' || l.market === 'td' ? '' : `, набрано ${l.actual}`);
 // foot: в личном кабинете вместо имени игрока кнопки
 export const betRow = (S, b, foot = `<span>${dot(S, b.user_id)}${esc(b.user)}</span>`) => `<li><div class="what-bet"><b>${esc(betLabel(b))}${b.live ? liveTag : ''}</b>
-      ${b.legs.length > 1 ? `<ol class="legs">${b.legs.map((l) => `<li>${legMark(l)}<div>${esc(pickLabel(l, l.game))} <b class="num">${odd(l.odds)}</b><small>${match(l.game)}</small></div></li>`).join('')}</ol>` : `<span>${match(b.legs[0].game)}</span>`}
+      ${b.legs.length > 1 ? `<ol class="legs">${b.legs.map((l) => `<li>${legMark(l)}<div>${esc(pickLabel(l, l.game))} <b class="num">${odd(l.odds)}</b><small>${match(l.game)}${fact(l)}</small></div></li>`).join('')}</ol>` : `<span>${match(b.legs[0].game)}${fact(b.legs[0])}</span>`}
       ${foot}</div>
       <div class="end">${betResult(b)}<span class="num">${b.stake} € × ${odd(b.odds)}</span>${b.status === 'pending' ? `<span class="num">выплата ${euro(b.stake * b.odds)}</span>` : ''}</div></li>`;
 
@@ -21,7 +23,7 @@ export function fold(S, ui, key, x, { title, note, sum, extra = '', shown = fals
     ${on ? `<div class="inside">${extra}<ul class="list">${x.bets.map((b) => betRow(S, b, foot)).join('')}</ul></div>` : ''}</li>`;
 }
 
-const BY = [['date', 'По датам'], ['game', 'По матчам'], ['user', 'По игрокам']];
+const BY = [['date', 'По датам'], ['game', 'По матчам'], ['user', 'По участникам']];
 const KINDS = [['all', 'Все'], ['open', 'Активные'], ['done', 'Завершённые'], ['express', 'Экспрессы'], ['live', 'Лайв']];
 const SHOW = { open: isOpen, done: (b) => !isOpen(b), express: (b) => b.legs.length > 1, live: (b) => b.live };
 const NOTES = { date: 'Дата матча, у экспресса последнего.', game: 'Экспресс показан в каждом своём матче.' };
@@ -45,7 +47,7 @@ export function betsView(S, ui) {
   const list = S.bets.filter((b) => (SHOW[ui.bets]?.(b) ?? true) && (player === 'all' || String(b.user_id) === player));
   const groups = groupBets(list, by, S.me.id), active = by !== 'user' && groups.some((x) => x.open);
   return `${segment('betsBy', by, BY, 'Как сгруппировать ставки')}
-    <div class="filters">${by === 'user' ? '' : segment('betsWho', player, [['all', 'Все игроки'], ...S.users.map((u) => [u.id, `${dot(S, u.id)}${esc(u.name)}`])], 'Чьи ставки')}${segment('bets', ui.bets, KINDS, 'Какие ставки')}</div>
+    <div class="filters">${by === 'user' ? '' : segment('betsWho', player, [['all', 'Все участники'], ...S.users.map((u) => [u.id, `${dot(S, u.id)}${esc(u.name)}`])], 'Чьи ставки')}${segment('bets', ui.bets, KINDS, 'Какие ставки')}</div>
     ${groups.length ? `<ul class="card folds">${groups.map((x, i) => fold(S, ui, `bets-${by}-${x.key}`, x, { shown: active ? x.open > 0 : i === 0, ...HEADS[by](S, x) })).join('')}</ul>${NOTES[by] ? `<p class="note">${NOTES[by]}</p>` : ''}`
       : `<p class="empty">${S.bets.length ? 'Таких ставок нет.' : 'Здесь пока нет ставок. Выбери коэффициент на вкладке «Матчи», а для экспресса сразу несколько.'}</p>`}`;
 }

@@ -1,5 +1,6 @@
 import { esc, line, odd, time, day, pickLabel, betResult, legMark, dot, canBet } from '../format.js';
 import { teamId } from '../nba.js';
+import { money, betCount } from './bets.js';
 
 const soon = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
 
@@ -14,24 +15,54 @@ function markets(g, picks) {
   if (o.total) m.push(['Тотал', button(g, picks, 'total', 'over', `Б ${o.total.over.line}`) + button(g, picks, 'total', 'under', `М ${o.total.under.line}`)]);
   return `<div class="markets" style="--n:${m.length}">${m.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>`;
 }
-function card(S, g, picks) {
+// Ставки на матч по игрокам: свои первые, дальше у кого больше. Сумма экспресса относится не только
+// к этому матчу, поэтому в итог она не входит
+export function matchGroups(S, g) {
+  const by = new Map();
+  for (const b of S.bets) for (const l of b.legs) if (l.game_id === g.id) by.set(b.user_id, [...(by.get(b.user_id) ?? []), { b, l }]);
+  const wait = ({ b, l }) => (b.legs.length > 1 ? l.status === 'pending' : b.status === 'pending' || b.status === 'check');
+  return [...by].map(([id, rows]) => {
+    const single = rows.filter((r) => r.b.legs.length === 1), done = single.filter((r) => !wait(r));
+    return { id, name: rows[0].b.user, rows, waiting: rows.filter(wait).length, settled: done.length,
+      inPlay: single.filter(wait).reduce((s, { b }) => s + b.stake, 0),
+      profit: done.reduce((s, { b }) => s + (b.status === 'won' ? b.payout - b.stake * 100 : b.status === 'lost' ? -b.stake * 100 : 0), 0) };
+  }).sort((a, b) => (b.id === S.me.id) - (a.id === S.me.id) || b.rows.length - a.rows.length);
+}
+function betLine(g, { b, l }, who = '') {
+  const pay = `${b.stake} € × ${odd(b.odds)}`;
+  const end = b.legs.length > 1 ? `${l.status === 'pending' ? '' : legMark(l)}<small>в экспрессе</small>`
+    : b.status === 'pending' ? `<span class="num">${pay}</span>` : `${betResult(b)}<small class="num">${pay}</small>`;
+  return `<li><span>${who}${esc(pickLabel(l, g))}</span><span class="end">${end}</span></li>`;
+}
+export function matchBets(S, g, open) {
+  const groups = matchGroups(S, g), n = groups.reduce((s, x) => s + x.rows.length, 0), inPlay = groups.reduce((s, x) => s + x.inPlay, 0);
+  if (!n) return '';
+  const head = `<h3>Ставки на матч: ${n}${inPlay ? `<span>${g.completed ? 'ждём расчёт' : 'в игре'} ${inPlay} €</span>` : ''}</h3>`;
+  if (n <= 3) return `<div class="wagers">${head}<ul class="lines">${groups.flatMap((x) => x.rows.map((r) => betLine(g, r, `${dot(S, x.id)}${esc(x.name)}: `))).join('')}</ul></div>`;
+  return `<div class="wagers">${head}<ul>${groups.map((x) => {
+    const shown = x.id === S.me.id, key = `match-${g.id}-${x.id}${shown ? '-shown' : ''}`, on = open.has(key) !== shown;
+    const sum = x.settled ? money(x.profit) : x.inPlay ? `<b class="num">${x.inPlay} €</b>` : '<small>в экспрессе</small>';
+    return `<li class="fold"><button data-fold="${esc(key)}" aria-expanded="${on}">${dot(S, x.id)}<span class="who"><b>${esc(x.name)}</b><small>${betCount(x.rows.length)}${x.settled && x.waiting ? `, ждём ${x.waiting}` : ''}</small></span><span class="end">${sum}</span><i class="arrow" aria-hidden="true">›</i></button>
+      ${on ? `<ul class="lines inside">${x.rows.map((r) => betLine(g, r)).join('')}</ul>` : ''}</li>`;
+  }).join('')}</ul></div>`;
+}
+function card(S, g, picks, open) {
   const played = g.state !== 'pre' && g.home.score !== null;
   const team = (w, o) => { const id = teamId(g[w].abbr), tag = id ? 'button' : 'div'; return `<${tag} class="team${g.completed && g[w].score < g[o].score ? ' lose' : ''}"${id ? ` data-team="${id}" title="Травмы и последние матчи"` : ''}>
     ${g[w].logo ? `<img src="${esc(g[w].logo)}" alt="" width="48" height="48" decoding="sync">` : ''}<span>${esc(g[w].name)}${id ? '<i aria-hidden="true"> ›</i>' : ''}</span></${tag}>`; };
   const label = g.state === 'in' ? `<span class="live">Идёт</span>${esc(g.detail)}` : g.completed ? 'Завершён'
     : g.status === 'STATUS_POSTPONED' ? 'Перенесён' : g.status.startsWith('STATUS_CANCEL') ? 'Отменён' : 'Начало';
-  const bets = S.bets.flatMap((b) => b.legs.filter((l) => l.game_id === g.id).map((l) => ({ b, l })));
   return `<article class="card game">
     <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
     ${played ? `<button class="chip more" data-match="${esc(g.id)}">Ход игры, статистика, графики</button>` : soon(g) && g.props ? `<button class="chip more" data-match="${esc(g.id)}">Ставки на игроков</button>` : ''}
     ${canBet(g) ? markets(g, picks) + (g.odds.live ? '<p class="note">Расчётные кэфы по счёту и времени, не букмекерские</p>' : '')
       : soon(g) ? '<p class="note">Коэффициенты появятся ближе к матчу</p>' : g.state === 'in' ? '<p class="note">Приём лайва закрыт</p>' : ''}
-    ${bets.length ? `<ul class="mini">${bets.map(({ b, l }) => `<li>${dot(S, b.user_id)}<span>${esc(b.user)}: ${esc(pickLabel(l, g))}, ${b.legs.length > 1 ? 'в экспрессе' : `${b.stake} € × ${odd(b.odds)}`}</span>${b.legs.length > 1 ? legMark(l) : betResult(b)}</li>`).join('')}</ul>` : ''}</article>`;
+    ${matchBets(S, g, open)}</article>`;
 }
-function byDay(S, list, picks) {
+function byDay(S, list, picks, open) {
   const days = new Map();
   for (const g of list) days.set(day(g.start), [...(days.get(day(g.start)) ?? []), g]);
-  return [...days].map(([d, gs]) => `<h2>${d}</h2><div class="grid">${gs.map((g) => card(S, g, picks)).join('')}</div>`).join('');
+  return [...days].map(([d, gs]) => `<h2>${d}</h2><div class="grid">${gs.map((g) => card(S, g, picks, open)).join('')}</div>`).join('');
 }
 export function gamesView(S, ui) {
   const past = ui.games === 'past';
@@ -39,6 +70,6 @@ export function gamesView(S, ui) {
   const list = past ? S.games.filter((g) => g.state === 'post').reverse() : S.games.filter((g) => g.state === 'pre');
   const seg = [['next', 'Ближайшие'], ['past', 'Сыгранные']];
   return `<div class="segment" role="group" aria-label="Какие матчи показать">${seg.map(([k, n]) => `<button data-set="games:${k}" aria-pressed="${ui.games === k}">${n}</button>`).join('')}</div>
-    ${live.length ? `<h2>Идут сейчас</h2><div class="grid">${live.map((g) => card(S, g, ui.picks)).join('')}</div>` : ''}
-    ${byDay(S, list, ui.picks) || live.length ? byDay(S, list, ui.picks) : `<p class="empty">${past ? 'За последние полтора дня матчей не было.' : 'Ближайших матчей пока нет.'}</p>`}`;
+    ${live.length ? `<h2>Идут сейчас</h2><div class="grid">${live.map((g) => card(S, g, ui.picks, ui.open)).join('')}</div>` : ''}
+    ${list.length || live.length ? byDay(S, list, ui.picks, ui.open) : `<p class="empty">${past ? 'За последние полтора дня матчей не было.' : 'Ближайших матчей пока нет.'}</p>`}`;
 }

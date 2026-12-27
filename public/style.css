@@ -93,9 +93,17 @@ button.team:hover { background: var(--fill); }
 .odd:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .odd[aria-pressed=true] { background: var(--accent); color: var(--ink); }
 .odd[aria-pressed=true] span { color: inherit; }
-.mini { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; font-size: 14px; }
-.mini li { display: flex; align-items: center; padding-top: 10px; }
-.mini li > :last-child { margin-left: auto; padding-left: 12px; white-space: nowrap; }
+.wagers { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+.wagers h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 4px; text-align: left; }
+.wagers h3 span { font-weight: 400; color: var(--muted); }
+.wagers .fold > button { min-height: 54px; padding: 6px 0; gap: 8px; text-align: left; }
+.wagers .fold small { color: var(--muted); }
+.lines { font-size: 14px; }
+.lines li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.lines .end { flex: none; text-align: right; white-space: nowrap; }
+.lines .end > * { display: block; }
+.lines small { color: var(--muted); }
+.lines.inside { padding: 4px 14px; margin: 0 0 12px; }
 
 /* списки ставок и игроков */
 .key { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }

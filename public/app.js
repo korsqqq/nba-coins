@@ -205,7 +205,7 @@ function profileSheet() {
 }
 function officialSheet(u) {
   closeSheet();
-  openSheet('official', `<div class="what"><b>Официальное имя</b><span>${u.nicked ? `Ник игрока: ${esc(u.nick)}. На сайте будет «Имя (${esc(u.nick)})».` : `Ника нет, логин: ${esc(u.nick)}. На сайте будет только имя.`} Пустое поле уберёт имя.</span></div>
+  openSheet('official', `<div class="what"><b>Официальное имя</b><span>${u.nicked ? 'Ник' : 'Логин'} игрока: ${esc(u.nick)}. На сайте будет только имя. Пустое поле вернёт ${u.nicked ? 'ник' : 'логин'}.</span></div>
     <div class="row"><input aria-label="Официальное имя" placeholder="Имя" maxlength="30" autocomplete="off" value="${esc(u.official ?? '')}"><button class="primary">Сохранить</button></div>`,
   async () => [await api.official(u.id, $('input', sheet).value), 'Имя сохранено']);
   $('input', sheet).focus();

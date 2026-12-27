@@ -499,12 +499,9 @@ $$ delete from nba.sessions where token_hash = encode(extensions.digest(coalesce
 create or replace function nba.ms(t timestamptz) returns bigint language sql immutable set search_path = '' as
 $$ select (extract(epoch from t) * 1000)::bigint $$;
 
--- Имя на сайте: «Официальное (ник)», без ника просто официальное: имя для входа в скобках не показываем.
--- Без официального ник, без ника имя для входа
+-- Имя на сайте: официальное, если админ его задал, иначе ник, без ника имя для входа
 create or replace function nba.shown(w nba.users) returns text language sql immutable set search_path = '' as $$
-  select case when w.official is null then coalesce(w.nick, w.name)
-    when w.nick is null or lower(w.official) = lower(w.nick) then w.official
-    else w.official || ' (' || w.nick || ')' end
+  select coalesce(w.official, w.nick, w.name)
 $$;
 -- Игрок, правила и балансы: мало весит, отдаётся всегда
 create or replace function nba.head_json(u bigint) returns jsonb language plpgsql set search_path = '' as $$

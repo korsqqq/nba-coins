@@ -50,7 +50,7 @@ test('профиль', async () => {
   s = await official(k, 1, ' Василий П. ');
   assert.deepEqual([s.me.admin, s.users[0].name, s.users[0].official], [true, 'Василий П.', 'Василий П.']);
   s = await save(a, 'Данк');
-  assert.deepEqual([s.me.name, s.me.nick, s.me.admin], ['Василий П. (Данк)', 'Данк', false]);
+  assert.deepEqual([s.me.name, s.me.nick, s.me.admin], ['Василий П.', 'Данк', false]);
   await official(k, 1, 'Василий');
   await deny(save(b, 'василий'), /занят/); // чужое официальное имя не взять ни ником, ни при регистрации
   assert.match((await reg('Василий')).error, /занято/);
@@ -58,7 +58,7 @@ test('профиль', async () => {
   await deny(official(k, 1, '<b>'), /Имя/);
   await deny(official(k, 99, 'Никто'), /не найден/);
   s = await official(k, 1, 'данк');
-  assert.equal(s.users[0].name, 'данк'); // совпало с ником: скобки не нужны
+  assert.equal(s.users[0].name, 'данк');
   s = await official(k, 1, '');
   assert.deepEqual([s.users[0].name, s.users[0].official], ['Данк', null]);
   assert.equal((await q("select has_function_privilege('anon', 'public.nba_official(text,bigint,text)', 'execute') r"))[0].r, true);

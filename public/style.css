@@ -310,6 +310,35 @@ button.person:hover b { color: var(--link); }
 .legend.shots { justify-content: center; margin: 10px 0 0; }
 .key.miss { border-radius: 0; background: linear-gradient(45deg, transparent 42%, var(--muted) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--muted) 42% 58%, transparent 58%); }
 
+/* ставки на игроков */
+.solo { text-align: center; }
+.pick-row { margin-bottom: 8px; }
+select { background: #1a2358; color: inherit; font: inherit; border: 1px solid #7785cf; border-radius: 14px; padding: 11px 12px; min-width: 0; flex: 1; }
+.pick-row input { flex: 1; }
+.team-head { display: flex; align-items: center; gap: 10px; }
+.page .props li { display: block; padding: 10px 0; }
+.page .props li:has(> .person) { display: flex; }
+.prop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prop > :first-child { flex: 1; min-width: 0; }
+.odds { display: flex; flex-wrap: wrap; gap: 8px; }
+.prop > .odds { justify-content: flex-end; }
+.odds .odd { width: auto; min-width: 88px; gap: 10px; background: var(--card); }
+.prop > .odds .odd { min-width: 138px; }
+.odds .odd + .odd { margin: 0; }
+.odds .odd[aria-pressed=true] { background: var(--accent); }
+.odd:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.more-lines { font-size: 14px; }
+.extra { padding: 4px 0 8px; }
+.hint { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+.hint b { color: var(--text); }
+.who-prop { display: flex; align-items: center; gap: 16px; margin: 8px 0 16px; }
+.who-prop b { font-size: 22px; line-height: 1.2; }
+.slip-bar { position: sticky; bottom: 12px; z-index: 2; margin-top: 16px; padding: 14px 16px; background: #2f3d8e; border-radius: 22px; box-shadow: 0 0 0 1px #b4bfec33, 0 12px 36px #0b1035b3; }
+.clash { background: var(--fill); border-radius: 16px; padding: 12px 14px; font-size: 14px; }
+.slip-bar .clash { background: none; padding: 0; }
+.clash p { margin-bottom: 8px; }
+.clash .chip { white-space: normal; text-align: left; margin-right: 8px; background: var(--accent); color: var(--ink); font-weight: 600; }
+
 /* личный кабинет */
 .profile { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 40px 0 8px; }
 .profile h1 { font-size: 36px; line-height: 1.1; overflow-wrap: anywhere; }
@@ -362,6 +391,11 @@ button.person:hover b { color: var(--link); }
   dl { columns: 1; }
   #match .face { padding: 44px 0 0; }
   .box { margin: 0 -20px; }
+  .prop { flex-wrap: wrap; }
+  .prop > :first-child { flex: 1 0 100%; }
+  .prop > .odds { width: 100%; justify-content: stretch; }
+  .prop > .odds .odd { flex: 1; min-width: 0; padding: 0 14px; }
+  .prop > .odds .odd span { font-size: 13px; }
   .big { font-size: 46px; }
   .tiles { gap: 8px; }
   .tiles div { padding: 12px 8px; }

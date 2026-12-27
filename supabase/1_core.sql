@@ -79,9 +79,33 @@ alter table nba.bets add column if not exists live boolean not null default fals
 alter table nba.bets drop constraint if exists bets_status_check;
 alter table nba.bets add constraint bets_status_check check (status in ('check', 'pending', 'won', 'lost', 'push', 'void', 'removed'));
 
+-- Ставки на игроков. Кто, условия и исходный рынок записываются в событие и больше не меняются. actual: сколько набрал на самом деле
+alter table nba.legs add column if not exists player_id text;
+alter table nba.legs add column if not exists player text;
+alter table nba.legs add column if not exists source text;
+alter table nba.legs add column if not exists actual numeric;
+alter table nba.legs drop constraint if exists legs_market_check;
+alter table nba.legs drop constraint if exists legs_side_check;
+alter table nba.legs drop constraint if exists legs_kind_check;
+alter table nba.legs add constraint legs_kind_check check (case when player_id is null
+  then market in ('ml', 'spread', 'total') and side in ('home', 'away', 'over', 'under')
+  else player is not null and market in ('pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'pra', 'pr', 'pa', 'ra', 'dd', 'td') and side in ('over', 'under', 'atleast', 'yes') and (side = 'yes') = (line is null) end);
+create table if not exists nba.players (id text primary key, name text not null, team_id text, pos text, updated timestamptz not null);
+create table if not exists nba.rosters (team_id text primary key, fetched timestamptz, tried timestamptz not null);
+-- Текущая линия на игроков, одна таблица на все показатели. source: рынок в том виде, как его назвал ESPN. line = 0 у дабл-дабла и трипл-дабла
+create table if not exists nba.props (
+  game_id text not null references nba.games on delete cascade, player_id text not null references nba.players,
+  market text not null, side text not null check (side in ('over', 'under', 'atleast', 'yes')), line numeric not null,
+  odds int not null check (odds > 100), main boolean not null, source text not null, updated timestamptz not null,
+  primary key (game_id, player_id, market, side, line));
+-- Когда линию матча последний раз удалось получить. От fetched зависит приём ставок
+create table if not exists nba.prop_feed (game_id text primary key references nba.games on delete cascade, fetched timestamptz, tried timestamptz not null, unknown int not null default 0, note text);
+-- Итоговая статистика игроков матча. final: два одинаковых полных ответа с перерывом не меньше 10 минут
+create table if not exists nba.boxes (game_id text primary key references nba.games on delete cascade, stats jsonb, seen timestamptz, tried timestamptz not null, final boolean not null default false, note text);
+
 -- Второй рубеж: RLS без единой политики запрещает прямой доступ любым внешним ролям
 do $$ declare t text; begin
-  foreach t in array array['settings','users','sessions','attempts','games','bets','legs','ledger'] loop
+  foreach t in array array['settings','users','sessions','attempts','games','bets','legs','ledger','players','rosters','props','prop_feed','boxes'] loop
     execute format('alter table nba.%I enable row level security', t);
   end loop;
 end $$;
@@ -157,7 +181,7 @@ end $$;
 
 create or replace function nba.parse_team(c jsonb, w text) returns jsonb language sql immutable set search_path = '' as $$
   select jsonb_build_object('name', coalesce(x #>> '{team,shortDisplayName}', x #>> '{team,displayName}'),
-    'abbr', x #>> '{team,abbreviation}', 'logo', x #>> '{team,logo}',
+    'id', x #>> '{team,id}', 'abbr', x #>> '{team,abbreviation}', 'logo', x #>> '{team,logo}',
     'color', case when x #>> '{team,color}' ~ '^[0-9A-Fa-f]{6}$' then x #>> '{team,color}' end,
     'score', case when x ->> 'score' ~ '^[0-9]+$' then (x ->> 'score')::int end)
   from jsonb_array_elements(c -> 'competitors') x where x ->> 'homeAway' = w limit 1
@@ -190,6 +214,150 @@ begin
   end loop;
   return n;
 end $$;
+
+-- ---------- ставки на игроков: линия и статистика ----------
+-- Какие рынки ESPN берём. ou: пара больше/меньше, min: «N или больше», yes: только «да». Номер и название должны совпасть оба
+create or replace function nba.prop_types() returns table (id text, name text, market text, kind text) language sql immutable set search_path = '' as $$
+  values ('1', 'Total Points', 'pts', 'ou'), ('2', 'Total Assists', 'ast', 'ou'), ('3', 'Total Rebounds', 'reb', 'ou'), ('4', 'Total 3-Point Field Goals', 'tpm', 'ou'),
+    ('5', 'Total Steals', 'stl', 'ou'), ('6', 'Total Blocks', 'blk', 'ou'), ('87', 'Total Points and Assists', 'pa', 'ou'), ('88', 'Total Points and Rebounds', 'pr', 'ou'),
+    ('89', 'Total Assists and Rebounds', 'ra', 'ou'), ('90', 'Total Points, Rebounds, and Assists', 'pra', 'ou'),
+    ('218', 'Points Milestones', 'pts', 'min'), ('219', 'Assists Milestones', 'ast', 'min'), ('220', 'Rebounds Milestones', 'reb', 'min'), ('221', '3-Point Field Goals Milestones', 'tpm', 'min'),
+    ('222', 'Steals Milestones', 'stl', 'min'), ('223', 'Blocks Milestones', 'blk', 'min'), ('225', 'Points + Assists + Rebounds Milestones', 'pra', 'min'),
+    ('226', 'Points + Assists Milestones', 'pa', 'min'), ('227', 'Points + Rebounds Milestones', 'pr', 'min'), ('327', 'Rebounds + Assists Milestones', 'ra', 'min'),
+    ('92', 'To Record a Double Double', 'dd', 'yes'), ('93', 'To Record a Triple Double', 'td', 'yes')
+$$;
+
+-- Линия одного матча из ответа ESPN. Больше и меньше в нём не подписаны: первым идёт «больше». Это проверяется по ставкам «N или больше»,
+-- где направление ясно: «больше 21.5» должно стоить примерно как «22+». Пара, которая этому противоречит, не публикуется.
+-- Пара, которую так не проверить, берётся, только если порядок в этом матче подтвердили хотя бы 10 других пар и ни одна не опровергла.
+create or replace function nba.read_props(p_items jsonb) returns table (player_id text, market text, side text, line numeric, odds int, main boolean, source text)
+language sql stable set search_path = '' as $$
+  with raw as (
+    select i.n, t.market, t.kind, t.id || ' ' || t.name source, substring(x #>> '{athlete,$ref}' from '/athletes/([0-9]+)') player,
+      x #>> '{odds,total,value}' v, case when x #>> '{odds,decimal,value}' ~ '^[0-9]{1,4}(\.[0-9]+)?$' then round((x #>> '{odds,decimal,value}')::numeric * 100)::int end odds
+    from jsonb_array_elements(p_items) with ordinality i(x, n) join nba.prop_types() t on t.id = x #>> '{type,id}' and t.name = x #>> '{type,name}'
+    where x #>> '{provider,$ref}' ~ '/100(\?|$)'
+  ), ok as (select * from raw where player is not null and odds > 100
+  ), mins as ( -- одинаковые строки сливаются, одна и та же ставка с разными кэфами отбрасывается
+    select market, player, rtrim(v, '+')::numeric line, min(odds) odds, min(source) source from ok where kind = 'min' and v ~ '^[1-9][0-9]{0,2}\+$' group by 1, 2, 3 having count(distinct odds) = 1
+  ), yes as (select market, player, min(odds) odds, min(source) source from ok where kind = 'yes' group by 1, 2 having count(distinct odds) = 1
+  ), pairs as (
+    select market, player, v::numeric line, (array_agg(odds order by n))[1] a, (array_agg(odds order by n))[2] b, min(source) source
+    from ok where kind = 'ou' and v ~ '^[0-9]{1,3}(\.[05])?$' group by 1, 2, 3 having count(*) = 2
+  ), judged as (
+    select p.*, case when m.odds is null or abs(p.a - p.b) < 6 or abs(p.a - m.odds) = abs(p.b - m.odds) then null else abs(p.a - m.odds) < abs(p.b - m.odds) end sure
+    from pairs p left join mins m on m.market = p.market and m.player = p.player and m.line = p.line + 0.5
+    where 100.0 / p.a + 100.0 / p.b between 1 and 1.25 -- маржа букмекера, иначе это не пара
+  ), good as (
+    select *, row_number() over (partition by market, player order by abs(a - b), line) = 1 main from judged
+    where sure or sure is null and (select count(*) filter (where sure) >= 10 and count(*) filter (where not sure) = 0 from judged)
+  ), rest as (
+    select m.*, not exists (select 1 from good g where g.market = m.market and g.player = m.player) and row_number() over (partition by market, player order by abs(ln(odds / 200.0)), line) = 1 main
+    from mins m where not exists (select 1 from good g where g.market = m.market and g.player = m.player and g.line = m.line - 0.5) -- «22+» то же самое, что «больше 21.5»
+  )
+  select player, market, 'over', trim_scale(line), a, main, source from good union all select player, market, 'under', trim_scale(line), b, main, source from good
+  union all select player, market, 'atleast', line, odds, main, source from rest union all select player, market, 'yes', 0, odds, true, source from yes
+$$;
+
+create or replace function nba.ingest_props(p_game text, p_items jsonb) returns int language plpgsql set search_path = '' as $$
+declare teams text[]; n int; miss int;
+begin
+  if jsonb_typeof(p_items) is distinct from 'array' then raise exception 'ESPN вернул неожиданный формат линии'; end if;
+  select array[data #>> '{home,id}', data #>> '{away,id}'] into teams from nba.games where id = p_game;
+  create temp table if not exists new_props (player_id text, market text, side text, line numeric, odds int, main boolean, source text) on commit drop;
+  delete from pg_temp.new_props;
+  insert into pg_temp.new_props select * from nba.read_props(p_items);
+  -- игрока нет в составах этих команд: имени нет, ставку не показываем, состав скоро загрузится заново
+  select count(distinct player_id) into miss from pg_temp.new_props r where not exists (select 1 from nba.players p where p.id = r.player_id and p.team_id = any (teams));
+  delete from pg_temp.new_props r where not exists (select 1 from nba.players p where p.id = r.player_id and p.team_id = any (teams));
+  delete from nba.props o where o.game_id = p_game and not exists (select 1 from pg_temp.new_props r
+    where r.player_id = o.player_id and r.market = o.market and r.side = o.side and r.line = o.line);
+  insert into nba.props select p_game, player_id, market, side, line, odds, main, source, clock_timestamp() from pg_temp.new_props
+  on conflict (game_id, player_id, market, side, line) do update set odds = excluded.odds, main = excluded.main, source = excluded.source, updated = excluded.updated
+    where (nba.props.odds, nba.props.main, nba.props.source) is distinct from (excluded.odds, excluded.main, excluded.source);
+  select count(*) into n from pg_temp.new_props;
+  insert into nba.prop_feed values (p_game, clock_timestamp(), clock_timestamp(), miss, null)
+  on conflict (game_id) do update set fetched = excluded.fetched, tried = excluded.tried, unknown = excluded.unknown, note = null;
+  return n;
+end $$;
+
+create or replace function nba.ingest_roster(p_team text, p jsonb) returns int language plpgsql set search_path = '' as $$
+declare n int;
+begin
+  if p #>> '{team,id}' is distinct from p_team or jsonb_typeof(p -> 'athletes') is distinct from 'array' or jsonb_array_length(p -> 'athletes') < 5 then raise exception 'ESPN вернул неожиданный состав'; end if;
+  update nba.players set team_id = null where team_id = p_team and id not in (select x ->> 'id' from jsonb_array_elements(p -> 'athletes') x where x ->> 'id' is not null);
+  insert into nba.players select distinct on (x ->> 'id') x ->> 'id', x ->> 'displayName', p_team, x #>> '{position,abbreviation}', clock_timestamp()
+    from jsonb_array_elements(p -> 'athletes') x where x ->> 'id' ~ '^[0-9]+$' and x ->> 'displayName' <> ''
+  on conflict (id) do update set name = excluded.name, team_id = excluded.team_id, pos = excluded.pos, updated = excluded.updated;
+  get diagnostics n = row_count;
+  insert into nba.rosters values (p_team, clock_timestamp(), clock_timestamp()) on conflict (team_id) do update set fetched = excluded.fetched, tried = excluded.tried;
+  return n;
+end $$;
+
+-- Статистика завершённого матча: {игрок: {pts, reb, ast, tpm, stl, blk}} для тех, кто выходил. null, если ответ неполный:
+-- матч не закончен, нет одной из команд или сумма очков игроков не равна счёту.
+create or replace function nba.read_box(p jsonb, h int, a int) returns jsonb language plpgsql immutable set search_path = '' as $$
+declare c jsonb := p #> '{header,competitions,0}'; w text; t jsonb; ks jsonb; x jsonb; r jsonb := '{}'; v int[]; total int; i int; k text; idx int[]; d text; score int;
+begin
+  if (c #>> '{status,type,completed}')::boolean is not true or c #>> '{status,type,state}' is distinct from 'post' then return null; end if;
+  foreach w in array array['home', 'away'] loop
+    score := case w when 'home' then h else a end; total := 0; idx := '{}';
+    select y #> '{statistics,0}' into t from jsonb_array_elements(p #> '{boxscore,players}') y
+      where y #>> '{team,id}' = (select z #>> '{team,id}' from jsonb_array_elements(c -> 'competitors') z where z ->> 'homeAway' = w);
+    if t is null or score is null or not exists (select 1 from jsonb_array_elements(c -> 'competitors') z where z ->> 'homeAway' = w and z ->> 'score' = score::text) then return null; end if;
+    foreach k in array array['points', 'rebounds', 'assists', 'threePointFieldGoalsMade-threePointFieldGoalsAttempted', 'steals', 'blocks'] loop
+      select o - 1 into i from jsonb_array_elements_text(t -> 'keys') with ordinality q(n, o) where n = k;
+      if i is null then return null; end if;
+      idx := idx || i;
+    end loop;
+    for x in select * from jsonb_array_elements(t -> 'athletes') loop
+      if (x ->> 'didNotPlay')::boolean or coalesce(jsonb_array_length(x -> 'stats'), 0) = 0 then continue; end if;
+      v := '{}';
+      foreach i in array idx loop
+        d := split_part(x -> 'stats' ->> i, '-', 1);
+        if d is null or d !~ '^[0-9]{1,3}$' then return null; end if;
+        v := v || d::int;
+      end loop;
+      if x #>> '{athlete,id}' is null then return null; end if;
+      total := total + v[1];
+      r := r || jsonb_build_object(x #>> '{athlete,id}', jsonb_build_object('pts', v[1], 'reb', v[2], 'ast', v[3], 'tpm', v[4], 'stl', v[5], 'blk', v[6]));
+    end loop;
+    if total <> score then return null; end if;
+  end loop;
+  return r;
+end $$;
+
+create or replace function nba.ingest_box(p_game text, p jsonb) returns boolean language plpgsql set search_path = '' as $$
+declare r jsonb; g nba.games; o nba.boxes;
+begin
+  select * into g from nba.games where id = p_game;
+  if p #>> '{header,id}' is distinct from p_game then raise exception 'ESPN вернул не тот матч'; end if;
+  r := nba.read_box(p, (g.data #>> '{home,score}')::int, (g.data #>> '{away,score}')::int);
+  insert into nba.boxes (game_id, tried) values (p_game, clock_timestamp()) on conflict (game_id) do update set tried = excluded.tried;
+  select * into o from nba.boxes where game_id = p_game for update;
+  if o.final then return true; end if;
+  if r is null then update nba.boxes set stats = null, seen = null, note = 'статистика пока неполная' where game_id = p_game; return false; end if;
+  if o.stats is distinct from r then update nba.boxes set stats = r, seen = clock_timestamp(), note = null where game_id = p_game; return false; end if;
+  if o.seen > clock_timestamp() - interval '10 minutes' then return false; end if;
+  update nba.boxes set final = true, note = null where game_id = p_game;
+  return true;
+end $$;
+
+-- сколько набрал игрок. v: его строка статистики
+create or replace function nba.prop_value(v jsonb, market text) returns int language sql immutable set search_path = '' as $$
+  select case market when 'pra' then p + r + a when 'pr' then p + r when 'pa' then p + a when 'ra' then r + a
+    when 'dd' then d when 'td' then d else (v ->> market)::int end
+  from (select (v ->> 'pts')::int p, (v ->> 'reb')::int r, (v ->> 'ast')::int a,
+    (select count(*)::int from unnest(array['pts', 'reb', 'ast', 'stl', 'blk']) k where (v ->> k)::int >= 10) d) q
+$$;
+-- v is null: игрок не выходил на площадку, возврат
+create or replace function nba.prop_outcome(v jsonb, market text, side text, line numeric) returns text language sql immutable set search_path = '' as $$
+  select case when v is null then 'push'
+    when side = 'yes' then case when x >= case market when 'dd' then 2 when 'td' then 3 end then 'won' else 'lost' end
+    when side = 'atleast' then case when x >= line then 'won' else 'lost' end
+    when x = line then 'push' when (x > line) = (side = 'over') then 'won' else 'lost' end
+  from (select nba.prop_value(v, market) x) q
+$$;
 
 -- ---------- деньги и расчёт ----------
 create or replace function nba.balance(u bigint) returns bigint language sql stable set search_path = '' as
@@ -234,18 +402,21 @@ end $$;
 
 -- p_days: дни (по восточному времени США), за которые ESPN только что успешно ответил
 create or replace function nba.settle(p_days text[] default '{}') returns int language plpgsql set search_path = '' as $$
-declare l record; b record; r text; paid bigint; n int := 0;
+declare l record; b record; r text; paid bigint; n int := 0; v numeric;
 begin
   -- 1. исход каждого события
-  for l in select x.*, g.data, g.start, g.state from nba.legs x join nba.games g on g.id = x.game_id
+  for l in select x.*, g.data, g.start, g.state, coalesce(o.final, false) boxed, o.stats -> x.player_id box from nba.legs x join nba.games g on g.id = x.game_id left join nba.boxes o on o.game_id = x.game_id
            join nba.bets c on c.id = x.bet_id and c.status <> 'check' where x.status = 'pending' order by x.bet_id, x.game_id for update of x loop
-    r := null;
+    r := null; v := null;
     if l.data ->> 'status' in ('STATUS_POSTPONED', 'STATUS_CANCELED', 'STATUS_CANCELLED', 'STATUS_FORFEIT') then r := 'push';
     elsif l.state = 'post' and (l.data ->> 'completed')::boolean and (l.data #>> '{home,score}')::int > 0 and (l.data #>> '{away,score}')::int > 0 then
-      r := nba.outcome(l.market, l.side, l.line, (l.data #>> '{home,score}')::int, (l.data #>> '{away,score}')::int);
+      if l.player_id is not null then -- игроки: только по окончательной статистике, без неё ждём
+        if not l.boxed then continue; end if;
+        r := nba.prop_outcome(l.box, l.market, l.side, l.line); v := nba.prop_value(l.box, l.market);
+      else r := nba.outcome(l.market, l.side, l.line, (l.data #>> '{home,score}')::int, (l.data #>> '{away,score}')::int); end if;
     elsif clock_timestamp() - l.start > interval '4 days' and to_char(l.start at time zone 'America/New_York', 'YYYYMMDD') = any (p_days) then r := 'push';
     end if;
-    if r is not null then update nba.legs set status = r where bet_id = l.bet_id and game_id = l.game_id; end if;
+    if r is not null then update nba.legs set status = r, actual = v where bet_id = l.bet_id and game_id = l.game_id; end if;
   end loop;
   -- 2. купоны: один проигрыш закрывает сразу, возврат события считается с коэффициентом 1
   for b in select x.id, x.user_id, x.stake, q.* from nba.bets x cross join lateral (
@@ -349,7 +520,7 @@ begin
 end $$;
 -- p_live: только идущие (true), только остальные (false), все (null)
 create or replace function nba.games_json(p_live boolean default null) returns jsonb language sql set search_path = '' as $$
-  select coalesce(jsonb_agg(g.data || jsonb_build_object('start', nba.ms(g.start)) order by g.start, g.id), '[]')
+  select coalesce(jsonb_agg(g.data || jsonb_build_object('start', nba.ms(g.start), 'props', g.state = 'pre' and exists (select 1 from nba.props p where p.game_id = g.id)) order by g.start, g.id), '[]')
   from nba.games g where g.start between now() - interval '36 hours' and now() + interval '4 days' and (p_live is null or (g.state = 'in') = p_live)
 $$;
 -- После ставки было пополнение: удалить или изменить её уже нельзя. Иначе можно поставить всё,
@@ -363,7 +534,7 @@ create or replace function nba.bets_json(p_done boolean default null) returns js
   select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'user_id', b.user_id, 'user', nba.shown(w),
     'live', b.live, 'odds', b.odds, 'stake', b.stake, 'status', b.status, 'payout', b.payout, 'placed', nba.ms(b.placed), 'settled', nba.ms(b.settled),
     'topped', b.status = 'pending' and nba.topped_after(b.user_id, b.id),
-    'legs', (select jsonb_agg(jsonb_build_object('game_id', l.game_id, 'market', l.market, 'side', l.side, 'line', l.line, 'odds', l.odds, 'status', l.status,
+    'legs', (select jsonb_agg(jsonb_build_object('game_id', l.game_id, 'market', l.market, 'side', l.side, 'line', l.line, 'odds', l.odds, 'status', l.status, 'player_id', l.player_id, 'player', l.player, 'actual', l.actual,
       'game', jsonb_build_object('start', nba.ms(g.start), 'state', g.state, 'home', g.data -> 'home', 'away', g.data -> 'away')) order by g.start, g.id)
       from nba.legs l join nba.games g on g.id = l.game_id where l.bet_id = b.id))
     order by b.placed desc, b.id desc), '[]')
@@ -379,6 +550,19 @@ language plpgsql security definer set search_path = '' as $$
 declare u bigint := nba.auth(p_token);
 begin
   return nba.head_json(u) || jsonb_build_object('games', nba.games_json(), 'bets', nba.bets_json(), 'faces', nba.faces_json());
+end $$;
+-- Линия на игроков одного матча: отдельным запросом, только когда её открыли. open: принимаются ли ставки сейчас
+create or replace function nba.props_open(p_game text) returns boolean language sql stable set search_path = '' as $$
+  select exists (select 1 from nba.games g join nba.prop_feed f on f.game_id = g.id where g.id = p_game and g.state = 'pre' and g.start > clock_timestamp()
+    and g.data ->> 'status' = 'STATUS_SCHEDULED' and f.fetched > clock_timestamp() - interval '20 minutes')
+$$;
+create or replace function public.nba_props(p_token text, p_game text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform nba.auth(p_token);
+  return jsonb_build_object('open', nba.props_open(p_game), 'fetched', (select nba.ms(fetched) from nba.prop_feed where game_id = p_game),
+    'players', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'team', p.team_id, 'pos', p.pos) order by p.name), '[]') from nba.players p where p.id in (select player_id from nba.props where game_id = p_game)),
+    'lines', (select coalesce(jsonb_agg(jsonb_build_array(player_id, market, side, nullif(line, 0), odds, main) order by player_id, market, side, line), '[]') from nba.props where game_id = p_game));
 end $$;
 -- Регулярное обновление экрана. p_seen: отпечатки частей, которые у браузера уже есть, {live, games, open, done, faces}.
 -- В parts возвращаются только изменившиеся части вместе с новым отпечатком.
@@ -426,12 +610,12 @@ begin
 end $$;
 
 -- p_legs: [{game, market, side, odds, line}], одно событие или экспресс. odds и line: то, что игрок
--- видел на экране, они только сверяются, записываются значения из базы.
+-- видел на экране, они только сверяются, записываются значения из базы. player: номер игрока, если ставка на него.
 -- p_key: номер попытки от браузера, повтор того же запроса не создаёт вторую ставку.
 drop function if exists public.nba_place_bet(text, uuid, text, text, text, int, numeric, int);
 create or replace function public.nba_place(p_token text, p_key uuid, p_legs jsonb, p_stake int)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare u bigint := nba.auth(p_token); e jsonb; g nba.games; k jsonb; b bigint; n int; total bigint; who text; seen text[] := '{}'; found int[] := '{}'; rows jsonb := '[]'; is_live boolean := false;
+declare u bigint := nba.auth(p_token); e jsonb; g nba.games; k jsonb; b bigint; n int; total bigint; who text; seen text[] := '{}'; found int[] := '{}'; rows jsonb := '[]'; is_live boolean := false; o nba.props; pl text;
 begin
   perform 1 from nba.users where id = u for update; -- ставки одного игрока идут по очереди
   if p_key is null then perform nba.fail('Обнови страницу'); end if;
@@ -446,27 +630,35 @@ begin
     if g.id is null then perform nba.fail('Матч не найден'); end if;
     who := case when n > 1 then format('%s – %s: ', g.data #>> '{home,name}', g.data #>> '{away,name}') else '' end;
     if g.id = any (seen) then perform nba.fail(who || 'в экспрессе можно взять только одно событие с матча'); end if;
-    is_live := g.state = 'in' and coalesce((g.data #>> '{odds,live}')::boolean, false);
+    pl := e ->> 'player'; o := null;
+    is_live := g.state = 'in' and pl is null and coalesce((g.data #>> '{odds,live}')::boolean, false);
     if is_live and n > 1 then perform nba.fail(who || 'матч уже идёт, лайв можно ставить только ординаром'); end if;
     if is_live and clock_timestamp() - g.updated > interval '90 seconds' then perform nba.fail('Счёт запаздывает, попробуй чуть позже'); end if;
     if not is_live and (g.state <> 'pre' or g.start <= clock_timestamp() or g.data ->> 'status' <> 'STATUS_SCHEDULED') then perform nba.fail(who || 'приём ставок закрыт'); end if;
     if clock_timestamp() - g.updated > interval '15 minutes' then perform nba.fail(who || 'коэффициенты устарели, попробуй через пару минут'); end if;
-    k := g.data -> 'odds' -> (e ->> 'market') -> (e ->> 'side');
+    if pl is null then k := g.data -> 'odds' -> (e ->> 'market') -> (e ->> 'side');
+    else
+      if not nba.props_open(g.id) then perform nba.fail(who || 'ставки на игроков сейчас не принимаются, линия давно не обновлялась'); end if;
+      if coalesce(jsonb_typeof(e -> 'line'), 'null') not in ('number', 'null') then perform nba.fail('Обнови страницу'); end if;
+      select * into o from nba.props where game_id = g.id and player_id = pl and market = e ->> 'market' and side = e ->> 'side' and line = coalesce((e ->> 'line')::numeric, 0);
+      k := case when o.game_id is not null then jsonb_build_object('odds', o.odds, 'line', nullif(o.line, 0)) end;
+    end if;
     if k is null or jsonb_typeof(k) <> 'object' then perform nba.fail(who || 'этой ставки сейчас нет в линии'); end if;
     -- в лайве кэф ползёт с каждой секундой: сдвиг до 5% допустим, записывается текущий из базы
     if (case when is_live then abs((k ->> 'odds')::numeric / nullif((e ->> 'odds')::numeric, 0) - 1) <= 0.05 else k -> 'odds' = e -> 'odds' end) is not true
       or k -> 'line' is distinct from coalesce(e -> 'line', 'null') then
       perform nba.fail(who || 'коэффициент изменился, проверь его и поставь снова'); end if;
     seen := seen || g.id; found := found || (k ->> 'odds')::int;
-    rows := rows || jsonb_build_object('game', g.id, 'market', e ->> 'market', 'side', e ->> 'side', 'line', k -> 'line', 'odds', k -> 'odds');
+    rows := rows || jsonb_build_object('game', g.id, 'market', e ->> 'market', 'side', e ->> 'side', 'line', k -> 'line', 'odds', k -> 'odds',
+      'player_id', pl, 'player', (select name from nba.players where id = pl), 'source', o.source);
   end loop;
   total := nba.total_odds(found);
   if total > 100000 then perform nba.fail('Общий коэффициент не может быть больше 1000'); end if;
   if nba.balance(u) < p_stake::bigint * 100 then perform nba.fail('Не хватает денег на балансе'); end if;
   insert into nba.bets (user_id, odds, stake, placed, req_key, live, status)
   values (u, total, p_stake, clock_timestamp(), p_key, is_live, case when is_live then 'check' else 'pending' end) returning id into b;
-  insert into nba.legs (bet_id, game_id, market, side, line, odds)
-  select b, x ->> 'game', x ->> 'market', x ->> 'side', (x ->> 'line')::numeric, (x ->> 'odds')::int from jsonb_array_elements(rows) x;
+  insert into nba.legs (bet_id, game_id, market, side, line, odds, player_id, player, source)
+  select b, x ->> 'game', x ->> 'market', x ->> 'side', (x ->> 'line')::numeric, (x ->> 'odds')::int, x ->> 'player_id', x ->> 'player', x ->> 'source' from jsonb_array_elements(rows) x;
   insert into nba.ledger (user_id, kind, ref, amount) values (u, 'stake', b::text, -p_stake::bigint * 100);
   return public.nba_state(p_token);
 end $$;
@@ -528,7 +720,7 @@ end $$;
 revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
-  foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_topup(text,text)',
+  foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_props(text,text)', 'nba_topup(text,text)',
                            'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_official(text,bigint,text)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop

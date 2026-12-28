@@ -646,6 +646,11 @@ begin
     if (case when is_live then abs((k ->> 'odds')::numeric / nullif((e ->> 'odds')::numeric, 0) - 1) <= 0.05 else k -> 'odds' = e -> 'odds' end) is not true
       or k -> 'line' is distinct from coalesce(e -> 'line', 'null') then
       perform nba.fail(who || 'коэффициент изменился, проверь его и поставь снова'); end if;
+    -- пока прежняя ставка не рассчитана, поставить против неё нельзя, в том числе внутри экспресса. «25+» то же направление, что «больше»
+    if exists (select 1 from nba.legs l join nba.bets x on x.id = l.bet_id where x.user_id = u and x.status in ('check', 'pending') and l.status = 'pending'
+               and l.game_id = g.id and l.market = e ->> 'market' and l.player_id is not distinct from pl
+               and replace(l.side, 'atleast', 'over') <> replace(e ->> 'side', 'atleast', 'over')) then
+      perform nba.fail(who || 'у тебя уже есть ставка на противоположный исход, на обе стороны ставить нельзя'); end if;
     seen := seen || g.id; found := found || (k ->> 'odds')::int;
     rows := rows || jsonb_build_object('game', g.id, 'market', e ->> 'market', 'side', e ->> 'side', 'line', k -> 'line', 'odds', k -> 'odds',
       'player_id', pl, 'player', (select name from nba.players where id = pl), 'source', o.source);

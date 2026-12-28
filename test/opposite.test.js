@@ -1,4 +1,4 @@
-// Нельзя ставить на обе стороны одного исхода, пока прежняя ставка не рассчитана
+// Нельзя ставить на победу обеих команд, пока прежняя ставка не рассчитана. Фора, тотал и игроки свободны
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
 const core = readFileSync(new URL('../supabase/1_core.sql', import.meta.url), 'utf8');
 
-test('ставки на противоположные исходы', async () => {
+test('ставки на победу обеих команд', async () => {
   const db = new PGlite({ extensions: { pgcrypto } });
   const q = async (s, ...a) => (await db.query(s, a)).rows;
   await db.exec('create role anon; create role authenticated;');
@@ -20,14 +20,14 @@ test('ставки на противоположные исходы', async () =
   const odds = { ml: { home: o(), away: o() }, spread: { home: o(-4.5), away: o(4.5) }, total: { over: o(210.5), under: o(210.5) } };
   for (const id of ['1', '2', '3']) await q(`insert into nba.games values ($1, now() + interval '1 hour', 'pre', $2, now())`, id,
     JSON.stringify({ id, status: 'STATUS_SCHEDULED', home: { name: `H${id}` }, away: { name: `A${id}` }, odds }));
-  await db.exec(`insert into nba.players select x, 'Игрок ' || x, null, null, now() from unnest(array['7', '8']) x;
+  await db.exec(`insert into nba.players select x, 'Игрок ' || x, null, null, now() from unnest(array['7']) x;
     insert into nba.prop_feed (game_id, fetched, tried) values ('1', now(), now());
-    insert into nba.props select '1', p, m, s, l, 190, true, 'x', now() from unnest(array['7', '8']) p, unnest(array['pts', 'reb']) m, (values ('over', 20.5), ('under', 20.5), ('atleast', 25)) v(s, l)`);
+    insert into nba.props select '1', p, m, s, l, 190, true, 'x', now() from unnest(array['7']) p, unnest(array['pts']) m, (values ('over', 20.5), ('under', 20.5), ('atleast', 25)) v(s, l)`);
   const leg = (game, market, side, x = {}) => ({ game, market, side, ...odds[market]?.[side], ...x });
   const pr = (player, market, side) => ({ game: '1', player, market, side, odds: 190, line: side === 'atleast' ? 25 : 20.5 });
   const call = async (sql, ...x) => (await q(`select public.${sql} r`, ...x))[0].r;
   const place = (t, ...legs) => call('nba_place($1, $2, $3, 1)', t, randomUUID(), JSON.stringify(legs));
-  const deny = (p) => assert.rejects(p, (e) => e.code === 'PT400' && /противоположный исход/.test(e.message));
+  const deny = (p) => assert.rejects(p, (e) => e.code === 'PT400' && /победу другой команды/.test(e.message));
 
   let s = await place(a, leg('1', 'ml', 'home'));
   const first = s.bets[0].id;
@@ -41,17 +41,11 @@ test('ставки на противоположные исходы', async () =
   // событие внутри экспресса считается так же, как одиночная ставка
   await place(a, leg('3', 'ml', 'home'), leg('2', 'total', 'over'));
   await deny(place(a, leg('3', 'ml', 'away')));
-  await deny(place(a, leg('2', 'total', 'under')));
-  await place(a, leg('1', 'spread', 'away'));
-  await deny(place(a, leg('1', 'spread', 'home')));
 
-  // игроки: 25+ и «больше» в одну сторону, другой игрок и другой показатель не мешают
-  await place(a, pr('7', 'pts', 'over'));
-  await place(a, pr('7', 'pts', 'atleast'));
-  await deny(place(a, pr('7', 'pts', 'under')));
-  await place(a, pr('8', 'pts', 'under'));
-  await deny(place(a, pr('8', 'pts', 'atleast')));
-  await place(a, pr('7', 'reb', 'under'));
+  // фора, тотал и игроки: обе стороны можно
+  for (const side of ['away', 'home']) await place(a, leg('1', 'spread', side));
+  for (const side of ['under', 'over']) await place(a, leg('2', 'total', side));
+  for (const side of ['over', 'under', 'atleast']) await place(a, pr('7', 'pts', side));
 
   // у Пети одна ставка: её можно перевернуть, а после удаления поставить на другую сторону
   const id = (await call('nba_state($1)', b)).bets.find((x) => x.user === 'Петя').id;

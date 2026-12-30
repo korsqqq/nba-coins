@@ -22,6 +22,7 @@ const ICONS = {
   table: icon('<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>'),
   stats: icon('<path d="M5 19v-6M12 19V5M19 19v-9"/>'),
 };
+const logo = (w) => `<img class="coin" src="logo.svg" alt="" width="${w}" height="${w}" decoding="sync">`;
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
 const ui = { tab: 'games', games: 'next', bets: 'all', betsBy: 'date', betsWho: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open', clash: null }; // change: номер ставки, которую меняем
@@ -55,7 +56,7 @@ function renderAuth() {
   undress();
   closeSheet();
   const [submit, other, next] = AUTH[auth], fresh = auth === 'register' || auth === 'change';
-  app.innerHTML = `<main class="auth"><h1>NBA Coins</h1><p>${AUTH_TEXT[auth] ?? 'Прогнозы на НБА с друзьями. На старте 100 виртуальных евро, настоящих денег здесь нет.'}</p>
+  app.innerHTML = `<main class="auth">${logo(88)}<h1>NBA <em>Coins</em></h1><p>${AUTH_TEXT[auth] ?? 'Прогнозы на НБА с друзьями. На старте 100 виртуальных евро, настоящих денег здесь нет.'}</p>
     <form class="card"><label>Имя<input name="name" autocomplete="username" required maxlength="20" value="${esc(known.name)}"${auth === 'change' ? ' readonly' : ''}></label>
     ${auth === 'change' ? `<label>Временный пароль<input name="temp" autocomplete="off" required value="${esc(known.temp)}"></label>` : ''}
     ${auth === 'reset' ? '' : `<label>${auth === 'change' ? 'Новый пароль' : 'Пароль'}<input name="password" type="password" autocomplete="${fresh ? 'new-password' : 'current-password'}" required minlength="6"></label>`}
@@ -81,7 +82,7 @@ function render(slide = 0) {
   dress(S.me.teams);
   const [, view, mounted] = VIEWS[ui.tab];
   const old = S.now - (S.sync.last ?? 0) > 15 * 60e3;
-  app.innerHTML = `<div class="wrap"><header><span class="brand">NBA Coins</span>
+  app.innerHTML = `<div class="wrap"><header><div class="brand"><button data-home title="На главную, к матчам">${logo(34)}<span>NBA <em>Coins</em></span></button></div>
     <nav class="tabs" aria-label="Разделы">${TABS.map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${ICONS[k]}${VIEWS[k][0]}</button>`).join('')}</nav>
     <button class="wallet" data-tab="me" title="Личный кабинет"${ui.tab === 'me' ? ' aria-current="page"' : ''}><span><b class="num">${euro(S.me.balance)}</b><small>${esc(S.me.name)}</small></span>${avatar(S, S.me)}</button></header>
     ${canTopup() ? `<div class="card banner"><span>На балансе меньше ${S.rules.below} €. Можно пополнить на ${S.rules.topup} € по коду.</span><button class="primary" data-topup>Пополнить</button></div>` : ''}
@@ -276,7 +277,10 @@ app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !S) return;
   const { tab, set, pick, team, match, fold, change, remove, official } = b.dataset;
-  if (tab && tab !== ui.tab) {
+  if ('home' in b.dataset) { // логотип: всегда к ближайшим матчам, купон остаётся
+    const dir = ui.tab === 'games' ? 0 : -1;
+    Object.assign(ui, { tab: 'games', games: 'next' }); hideSheet(); render(dir); scrollTo({ top: 0, behavior: dir ? 'instant' : 'smooth' }); betSheet();
+  } else if (tab && tab !== ui.tab) {
     const keys = Object.keys(VIEWS), dir = Math.sign(keys.indexOf(tab) - keys.indexOf(ui.tab));
     ui.tab = tab; hideSheet(); render(dir); scrollTo(0, 0);
     if (tab === 'games') betSheet(); // купон не теряется при переходе по вкладкам
@@ -328,7 +332,7 @@ async function load() {
   } catch (e) {
     if (e.status === 401) { S = null; renderAuth(); }
     else if (!S) {
-      app.innerHTML = `<main class="auth"><h1>NBA Coins</h1><p>${esc(e.message)}. Проверь интернет и попробуй снова.</p><button class="primary">Повторить</button></main>`;
+      app.innerHTML = `<main class="auth">${logo(88)}<h1>NBA <em>Coins</em></h1><p>${esc(e.message)}. Проверь интернет и попробуй снова.</p><button class="primary">Повторить</button></main>`;
       $('.primary', app).onclick = load;
     }
   }

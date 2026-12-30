@@ -49,7 +49,12 @@ footer { text-align: center; padding-top: 24px; }
 .wrap > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 20px; margin: 0 calc(50% - 50vw); padding: 8px max(16px, calc(50vw - 504px)); }
 /* размытие на отдельном слое: иначе нижнее меню на телефоне привязалось бы к шапке, а не к экрану */
 .wrap > header::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--glass); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid #b4bfec1f; }
-.brand { flex: 1; font-size: 18px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
+.brand { flex: 1; }
+.brand button { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 20px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
+.brand em, .auth h1 em { font-style: normal; color: var(--accent); }
+.coin { flex: none; filter: drop-shadow(0 2px 5px #0006); transition: transform .6s cubic-bezier(.3, .8, .3, 1); }
+.brand button:hover .coin { transform: rotateY(360deg); }
+.auth .coin { margin-bottom: 14px; }
 .tabs { display: flex; gap: 6px; }
 .tabs button { padding: 10px 14px; border-radius: 999px; font-size: 15px; color: var(--muted); }
 .tabs button:hover { color: var(--text); }
@@ -380,11 +385,13 @@ select { background: var(--field); color: inherit; font: inherit; border: 1px so
 @keyframes slide { from { opacity: 0; transform: translateX(var(--from)); } }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 60%); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(60px); } }
-@media (prefers-reduced-motion: reduce) { .slide, .sheet.rise, dialog[open], #fan img { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .coin { transition: none; } .slide, .sheet.rise, dialog[open], #fan img { animation: none; } }
 .calm *, .calm dialog[open] { animation: none !important; transition: none !important; }
 
 @media (max-width: 700px) {
   .wrap > header { gap: 12px; }
+  .brand { flex: none; }
+  .wallet, .wallet > span { min-width: 0; }
   .head { padding: 28px 0 22px; }
   .head h1 { font-size: 38px; }
   .head p { font-size: 17px; }

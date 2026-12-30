@@ -14,7 +14,7 @@ export function drawChart(el, S, users) {
   const at = (u, t) => u.curve.findLast((p) => p.at <= t)?.profit ?? 0;
   let g = '';
   for (let v = lo; v <= hi + step / 2; v += step)
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v) < 1e-9 ? '#8f9cdc' : '#4453a6'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v < 0 ? '−' : ''}${Math.abs(Math.round(v))}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" style="stroke:${Math.abs(v) < 1e-9 ? 'var(--edge)' : 'var(--line)'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v < 0 ? '−' : ''}${Math.abs(Math.round(v))}</text>`;
   const first = date(times[0]), last = date(times.at(-1));
   g += `<text x="${L}" y="${H - 6}">${first}</text>${first !== last ? `<text x="${W - R}" y="${H - 6}" text-anchor="end">${last}</text>` : ''}`;
   for (const u of users) {
@@ -45,8 +45,8 @@ export function drawFlow(el, m, val, kind) {
   const max = kind === 'wp' ? 50 : Math.max(5, Math.ceil(Math.max(...pts.map((d) => Math.abs(d.v))) / 5) * 5), step = kind === 'wp' ? 25 : max > 20 ? Math.ceil(max / 10) * 5 : 5;
   const x = (t) => L + (t / m.length) * (W - L - R), y = (v) => T + ((max - v) / (2 * max)) * (H - T - B), mid = y(0), end = pts.at(-1);
   let g = '';
-  for (let v = -Math.floor(max / step) * step; v <= max; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? '#4453a6' : '#8f9cdc'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${kind === 'wp' ? 50 + Math.abs(v) : Math.abs(v)}</text>`;
-  for (let i = 0, t = 0; t < m.length; i++) { const len = i < 4 ? 720 : 300; g += `${i ? `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - B}" stroke="#4453a6"/>` : ''}<text x="${x(t + len / 2)}" y="${H - 6}" text-anchor="middle">${i < 4 ? `${i + 1}-я` : 'ОТ'}</text>`; t += len; }
+  for (let v = -Math.floor(max / step) * step; v <= max; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" style="stroke:${v ? 'var(--line)' : 'var(--edge)'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${kind === 'wp' ? 50 + Math.abs(v) : Math.abs(v)}</text>`;
+  for (let i = 0, t = 0; t < m.length; i++) { const len = i < 4 ? 720 : 300; g += `${i ? `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - B}" style="stroke:var(--line)"/>` : ''}<text x="${x(t + len / 2)}" y="${H - 6}" text-anchor="middle">${i < 4 ? `${i + 1}-я` : 'ОТ'}</text>`; t += len; }
   let d = `M${x(0)},${mid}`;
   for (const q of pts) d += kind === 'wp' ? `L${x(q.at)},${y(q.v)}` : `H${x(q.at)}V${y(q.v)}`;
   const area = `${d}V${mid}Z`, half = (w, top, h) => `<clipPath id="${kind}-${w}"><rect x="0" y="${top}" width="${W}" height="${h}"/></clipPath><g clip-path="url(#${kind}-${w})"><path d="${area}" fill="${SIDE[w]}" fill-opacity=".28"/><path d="${d}" fill="none" stroke="${SIDE[w]}" stroke-width="2" stroke-linejoin="round"/></g>`;
@@ -66,8 +66,8 @@ export function drawFlow(el, m, val, kind) {
 export function court(shots, who) {
   const Y = (v) => 36 - v, dots = shots.filter((p) => p.shot.y <= 34);
   const mark = (p) => { const cx = Math.min(49, Math.max(1, p.shot.x)), cy = Y(p.shot.y), title = `<title>${esc(p.text)}</title>`;
-    return p.scored ? `<circle cx="${cx}" cy="${cy}" r=".85" fill="${SIDE[who]}" stroke="#28357f" stroke-width=".25">${title}</circle>` : `<path d="M${cx - 0.6},${cy - 0.6}l1.2,1.2m0,-1.2l-1.2,1.2" stroke="#bfcaf5" stroke-width=".3" stroke-linecap="round" fill="none">${title}</path>`; };
-  return `<svg class="court" viewBox="-.5 1 51 41" role="img" aria-label="Карта бросков: ${shots.filter((p) => p.scored).length} попаданий из ${shots.length}"><g fill="none" stroke="#6f7fd0" stroke-width=".25">
+    return p.scored ? `<circle cx="${cx}" cy="${cy}" r=".85" fill="${SIDE[who]}" style="stroke:var(--card)" stroke-width=".25">${title}</circle>` : `<path d="M${cx - 0.6},${cy - 0.6}l1.2,1.2m0,-1.2l-1.2,1.2" style="stroke:var(--muted)" stroke-width=".3" stroke-linecap="round" fill="none">${title}</path>`; };
+  return `<svg class="court" viewBox="-.5 1 51 41" role="img" aria-label="Карта бросков: ${shots.filter((p) => p.scored).length} попаданий из ${shots.length}"><g fill="none" style="stroke:var(--edge)" stroke-width=".25">
     <path d="M0,1.5V41.25H50V1.5M17,41.25V${Y(13.75)}H33V41.25M3,41.25V${Y(8.95)}A23.75,23.75 0 0 1 47,${Y(8.95)}V41.25M22,40H28"/><circle cx="25" cy="${Y(13.75)}" r="6"/><circle cx="25" cy="36" r=".75"/></g>
     ${dots.filter((p) => !p.scored).map(mark).join('')}${dots.filter((p) => p.scored).map(mark).join('')}</svg>`;
 }

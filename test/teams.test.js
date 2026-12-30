@@ -1,0 +1,62 @@
+// Любимые команды: цвета читаемы у всех 30, выбор случайной, голоса, проверка в базе
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { TEAMS, PAINT, palette, choose } from '../public/teams.js';
+import { votes } from '../public/views/me.js';
+import { teamId } from '../public/nba.js';
+
+const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+const base = Object.fromEntries([...read('public/style.css').split('}')[0].matchAll(/--([a-z]+): (#[0-9a-f]+)/g)].map((m) => [m[1], m[2]]));
+const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test('цвета: 30 команд, текст читается у каждой', () => {
+  assert.equal(Object.keys(TEAMS).length, 30);
+  assert.ok(Object.keys(TEAMS).every(teamId));
+  for (const k of [...PAINT.back, ...PAINT.accent]) assert.match(base[k] ?? '', /^#[0-9a-f]{6}([0-9a-f]{2})?$/, k);
+  const bad = [];
+  for (const t of Object.keys(TEAMS)) {
+    const p = { ...base, ...palette(base, t) };
+    for (const [a, b, min] of [['text', 'top', 7], ['text', 'card', 7], ['text', 'fill', 4.5], ['muted', 'top', 4.5], ['muted', 'card', 4.5], ['muted', 'raised', 4.5], ['link', 'card', 4.5], ['ink', 'accent', 4.5], ['ink', 'press', 4.5], ['ink', 'note', 4.5],
+      ['good', 'card', 4.5], ['bad', 'card', 4.5], ['good', 'raised', 4.5], ['bad', 'raised', 4.5], ['accent', 'dock', 4.5]]) {
+      const c = contrast(p[a], p[b]); if (c < min) bad.push(`${t} ${a}/${b} ${c.toFixed(2)}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  assert.equal(palette(base, 'LAL').glass.slice(7), base.glass.slice(7)); // прозрачность сохранена
+});
+
+test('случайная команда: не та же, что в прошлый раз, неизвестные пропускаются', () => {
+  const seen = new Set(Array.from({ length: 60 }, (_, i) => choose(['LAL', 'GS', 'BOS'], 'GS', () => i / 60)));
+  assert.deepEqual([...seen].sort(), ['BOS', 'LAL']);
+  assert.equal(choose(['XXX', 'GS'], 'GS'), 'GS');
+  assert.equal(choose(null), null);
+});
+
+test('голоса: больше голосов выше', () => {
+  const S = { users: [{ name: 'А', teams: ['GS', 'LAL', 'BOS'] }, { name: 'Б', teams: ['LAL', 'NY', 'GS'] }, { name: 'В', teams: null }] };
+  assert.deepEqual(votes(S).map((v) => [v.team, v.who.length]), [['LAL', 2], ['GS', 2], ['BOS', 1], ['NY', 1]]);
+});
+
+test('база принимает только три разные настоящие команды', async () => {
+  const db = new PGlite({ extensions: { pgcrypto } }), q = async (s, ...a) => (await db.query(s, a)).rows;
+  await db.exec('create role anon; create role authenticated;');
+  await db.exec(read('supabase/1_core.sql'));
+  const invite = (await q('select invite from nba.settings'))[0].invite;
+  const reg = async (n) => (await q("select public.nba_register($1, 'secret1', $2) r", n, invite))[0].r.token;
+  const a = await reg('Вася'), b = await reg('Петя');
+  const pick = async (t, list) => (await q('select public.nba_teams($1, $2) r', t, JSON.stringify(list)))[0].r;
+  const deny = (list, re) => assert.rejects(pick(a, list), (e) => e.code === 'PT400' && re.test(e.message));
+  await deny(['LAL', 'GS'], /три разные/); await deny(['LAL', 'LAL', 'GS'], /три разные/); await deny(['LAL', 'GS', 'XXX'], /нет/); await deny(['LAL', 'GS', null], /три разные|нет/); await deny('LAL', /Обнови/); await deny([], /три разные/);
+  await assert.rejects(pick('чужой', ['LAL', 'GS', 'BOS']), (e) => e.code === 'PT401');
+  await pick(a, Object.keys(TEAMS).slice(0, 3));
+  const s = await pick(a, ['NY', 'GS', 'LAL']);
+  assert.deepEqual(s.me.teams, ['NY', 'GS', 'LAL']);
+  const poll = (await q("select public.nba_poll($1, '{}') r", b))[0].r;
+  assert.equal(poll.me.teams, null);
+  assert.deepEqual(poll.users.map((u) => u.teams), [['NY', 'GS', 'LAL'], null]);
+  for (const t of Object.keys(TEAMS)) await pick(b, [t, ...['LAL', 'GS', 'BOS'].filter((x) => x !== t).slice(0, 2)]);
+});

@@ -27,6 +27,8 @@ create unique index if not exists users_nick on nba.users (lower(nick));
 -- official: официальное имя, его задаёт админ, игрок сам изменить не может. Админ: аккаунт с именем для входа kors
 alter table nba.users add column if not exists official text;
 alter table nba.users add column if not exists admin boolean not null default false;
+-- teams: три любимые команды по порядку, null = ещё не выбирал
+alter table nba.users add column if not exists teams text[];
 create unique index if not exists users_official on nba.users (lower(official));
 update nba.users set admin = true where name_key = 'kors' and not admin;
 -- Сброс пароля: временный пароль живёт час рядом с обычным, обычный действует, пока не задан новый
@@ -552,10 +554,10 @@ declare s nba.settings;
 begin
   select * into s from nba.settings;
   return jsonb_build_object(
-    'me', (select jsonb_build_object('id', m.id, 'name', nba.shown(m), 'nick', coalesce(m.nick, m.name), 'login', m.name, 'admin', m.admin, 'balance', nba.balance(m.id)) from nba.users m where m.id = u),
+    'me', (select jsonb_build_object('id', m.id, 'name', nba.shown(m), 'nick', coalesce(m.nick, m.name), 'login', m.name, 'admin', m.admin, 'teams', m.teams, 'balance', nba.balance(m.id)) from nba.users m where m.id = u),
     'rules', jsonb_build_object('start', s.start_bonus, 'topup', s.topup_amount, 'below', s.topup_below), 'now', nba.ms(clock_timestamp()),
     'sync', jsonb_build_object('last', nba.ms(s.last_sync), 'error', s.sync_error),
-    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'nicked', x.nick is not null, 'official', x.official, 'balance', nba.balance(x.id),
+    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'nicked', x.nick is not null, 'official', x.official, 'teams', x.teams, 'balance', nba.balance(x.id),
       'topups', (select count(*) from nba.ledger l where l.user_id = x.id and l.kind = 'topup'),
       'deposited', (select coalesce(sum(amount), 0) from nba.ledger l where l.user_id = x.id and l.kind in ('start', 'topup'))) order by x.id) from nba.users x));
 end $$;
@@ -647,6 +649,19 @@ begin
   if exists (select 1 from nba.users where id <> p_user and lower(v) in (name_key, lower(nick), lower(official))) then perform nba.fail('Такое имя уже занято другим игроком'); end if;
   update nba.users set official = v where id = p_user;
   if not found then perform nba.fail('Игрок не найден'); end if;
+  return public.nba_state(p_token);
+end $$;
+
+-- Любимые команды: ровно три разные, сокращения как у ESPN
+create or replace function public.nba_teams(p_token text, p_teams jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u bigint := nba.auth(p_token); t text[];
+begin
+  if jsonb_typeof(p_teams) is distinct from 'array' then perform nba.fail('Обнови страницу'); end if;
+  select array_agg(v order by n) into t from jsonb_array_elements_text(p_teams) with ordinality x(v, n);
+  if coalesce(cardinality(t), 0) <> 3 or (select count(distinct v) from unnest(t) v) <> 3 then perform nba.fail('Нужно выбрать три разные команды'); end if;
+  if (t <@ string_to_array('ATL BOS BKN CHA CHI CLE DAL DEN DET GS HOU IND LAC LAL MEM MIA MIL MIN NO NY OKC ORL PHI PHX POR SAC SA TOR UTAH WSH', ' ')) is not true then perform nba.fail('Такой команды нет'); end if;
+  update nba.users set teams = t where id = u;
   return public.nba_state(p_token);
 end $$;
 
@@ -766,7 +781,7 @@ revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
   foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_reset(text)', 'nba_new_password(text,text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_props(text,text)', 'nba_topup(text,text)',
-                           'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_official(text,bigint,text)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
+                           'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_official(text,bigint,text)', 'nba_teams(text,jsonb)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop
       if exists (select 1 from pg_roles where rolname = r) then

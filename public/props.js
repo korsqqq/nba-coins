@@ -22,6 +22,7 @@ export const samePick = (a, b) => a.gameId === b.gameId && a.market === b.market
 
 // Решает, что будет с купоном. clash: выбранное раньше остаётся, пока игрок сам не согласится на замену
 export function addPick(picks, next, max = 10) {
+  if (max === 1) return { picks: picks.some((p) => samePick(p, next)) ? [] : [next] }; // без экспрессов: новый выбор просто заменяет прежний
   const i = picks.findIndex((p) => p.gameId === next.gameId);
   if (i >= 0 && samePick(picks[i], next)) return { picks: picks.filter((_, k) => k !== i) };
   if (i >= 0) return { picks, clash: { next, old: picks[i], why: 'game', after: next.live ? [next] : picks.map((p, k) => (k === i ? next : p)) } };
@@ -29,6 +30,15 @@ export function addPick(picks, next, max = 10) {
   if (picks.length >= max) return { picks, clash: { why: 'max' } };
   return { picks: [...picks, next] };
 }
+
+// личные правила: сколько ставок ещё можно сделать за сутки и когда освободится следующая. Окончательно решает база
+export function quota(S, except = null, now = Date.now()) {
+  const day = S.me.limits?.day;
+  if (!day) return null;
+  const at = S.bets.filter((b) => b.user_id === S.me.id && b.id !== except && b.status !== 'void' && b.placed > now - 864e5).map((b) => b.placed).sort((a, b) => b - a);
+  return { day, left: Math.max(0, day - at.length), next: at.length >= day ? at[day - 1] + 864e5 : null };
+}
+export const rulesText = (l) => [l.stake && `ставка ровно ${l.stake} €`, l.single && 'без экспрессов', l.day && `не больше ${l.day} ставок за сутки`].filter(Boolean).join(', ');
 
 // журнал игр сезона: средние и последние пять матчей по любому показателю
 export function parseLog(j) {

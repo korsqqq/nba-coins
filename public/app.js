@@ -1,12 +1,12 @@
 import { api } from './api.js';
-import { $, esc, euro, odd, pickLabel, betLabel, avatar, totalOdds, plural, canBet } from './format.js';
+import { $, esc, euro, odd, pickLabel, betLabel, avatar, totalOdds, plural, canBet, time } from './format.js';
 import { gamesView } from './views/games.js';
 import { betsView } from './views/bets.js';
 import { statsView, statsMounted } from './views/stats.js';
 import { tableView, tableMounted } from './views/table.js';
 import { openTeam } from './views/team.js';
 import { openMatch, refreshMatch, closeMatch } from './views/match.js';
-import { addPick, findLine, parseProps } from './props.js';
+import { addPick, findLine, parseProps, quota } from './props.js';
 import { newsView } from './views/news.js';
 import { meView, lockReason } from './views/me.js';
 import { TEAMS, emblem, fan, dress, undress, toggle } from './teams.js';
@@ -87,7 +87,7 @@ function render(slide = 0) {
     <button class="wallet" data-tab="me" title="Личный кабинет"${ui.tab === 'me' ? ' aria-current="page"' : ''}><span><b class="num">${euro(S.me.balance)}</b><small>${esc(S.me.name)}</small></span>${avatar(S, S.me)}</button></header>
     ${canTopup() ? `<div class="card banner"><span>На балансе меньше ${S.rules.below} €. Можно пополнить на ${S.rules.topup} € по коду.</span><button class="primary" data-topup>Пополнить</button></div>` : ''}
     ${old ? '<div class="card banner">Данные о матчах давно не обновлялись. Ставки могут временно не приниматься.</div>' : ''}
-    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${HEAD[ui.tab] ? `<div class="head"><h1>${VIEWS[ui.tab][0]}</h1><p>${HEAD[ui.tab]}</p></div>` : ''}${view(S, ui)}</main>${ui.tab === 'news' ? '' : '<footer><button class="link" data-tab="news">Что нового</button></footer>'}</div>`;
+    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${HEAD[ui.tab] ? `<div class="head"><h1>${VIEWS[ui.tab][0]}</h1><p>${ui.tab === 'games' && S.me.limits?.single ? 'Выбери исход матча.' : HEAD[ui.tab]}</p></div>` : ''}${view(S, ui)}</main>${ui.tab === 'news' ? '' : '<footer><button class="link" data-tab="news">Что нового</button></footer>'}</div>`;
   mounted?.(S, ui, app);
 }
 
@@ -129,7 +129,7 @@ function clashBox() {
 const redraw = () => { emptied(); render(); betSheet(); refreshMatch(); };
 const slip = {
   picks: () => ui.picks, props: getProps,
-  choose: (next) => { const r = addPick(ui.picks, next, MAX_LEGS); ui.picks = r.picks; ui.clash = r.clash ?? null; redraw(); },
+  choose: (next) => { const r = addPick(ui.picks, next, S.me.limits?.single ? 1 : MAX_LEGS); ui.picks = r.picks; ui.clash = r.clash ?? null; redraw(); },
   swap: () => { if (ui.clash?.after) ui.picks = ui.clash.after; ui.clash = null; redraw(); },
   keep: () => { ui.clash = null; redraw(); },
   open: () => { closeMatch(); betSheet(); $('input', sheet)?.focus(); },
@@ -140,7 +140,8 @@ function betSheet() {
   const max = Math.floor(S.me.balance / 100) + (change?.stake ?? 0); // деньги старой ставки вернутся
   if (!n && change) return openSheet('bet', '<div class="what"><b>Изменение ставки</b><span>Выбери событие в списке матчей. Крестик оставит ставку как была.</span></div>');
   if (!n) return hideSheet();
-  if (max < 1) { closeSheet(); render(); return toast('На балансе нет денег'); }
+  const fixed = S.me.limits?.stake, q = quota(S, change?.id); // личные правила
+  if (max < (fixed ?? 1)) { closeSheet(); render(); return toast(fixed ? `На балансе меньше ${fixed} €` : 'На балансе нет денег'); }
   const scroll = $('.slip', sheet)?.scrollTop ?? 0;
   ui.key = newKey(); // новый состав купона, новая попытка
   const live = isLive(), old = $('input', sheet)?.value;
@@ -148,11 +149,12 @@ function betSheet() {
     const g = S.games.find((x) => x.id === p.gameId);
     return `<li data-leg="${esc(p.gameId)}"><div><b>${esc(pickLabel(p, g))}</b><small>${esc(g.home.name)} – ${esc(g.away.name)}</small></div><b class="num">${odd(p.odds)}</b><button type="button" class="link" data-drop="${esc(p.gameId)}" aria-label="Убрать ${esc(pickLabel(p, g))}">✕</button></li>`;
   }).join('');
-  openSheet('bet', `<div class="what"><b>${change ? 'Изменение: ' : ''}${n > 1 ? `Экспресс, ${n} ${plural(n, 'событие', 'события', 'событий')}` : live ? 'Лайв' : 'Ординар'}</b><span>${change ? 'Кэфы текущие. Прежняя ставка в силе, пока не сохранишь' : n > 1 ? 'Должны зайти все события' : live ? 'Примем по текущему кэфу после проверки счёта, обычно до минуты' : 'Добавь ещё матч, и получится экспресс'}</span></div>
+  openSheet('bet', `<div class="what"><b>${change ? 'Изменение: ' : ''}${n > 1 ? `Экспресс, ${n} ${plural(n, 'событие', 'события', 'событий')}` : live ? 'Лайв' : 'Ординар'}</b><span>${change ? 'Кэфы текущие. Прежняя ставка в силе, пока не сохранишь' : n > 1 ? 'Должны зайти все события' : live ? 'Примем по текущему кэфу после проверки счёта, обычно до минуты' : S.me.limits?.single ? 'Другой выбор заменит этот' : 'Добавь ещё матч, и получится экспресс'}</span></div>
+    ${q ? `<p class="hint">${q.left ? `Осталось ставок за сутки: <b>${q.left} из ${q.day}</b>` : `Лимит ${q.day} за сутки исчерпан. Следующая ставка с <b>${time(q.next)}</b>`}</p>` : ''}
     ${clashBox()}<ul class="slip">${legs}</ul>
-    <div class="row"><input class="num" type="number" inputmode="numeric" min="1" max="${max}" step="1" required aria-label="Сумма ставки в евро" placeholder="Сумма" value="${esc(old ?? ui.stake ?? '')}">
-    ${[5, 10, 25].filter((v) => v < max).map((v) => `<button type="button" class="chip" data-amt="${v}">${v} €</button>`).join('')}<button type="button" class="chip" data-amt="${max}">Всё</button></div>
-    <div class="row between"><span>Кэф <b class="num" id="kef"></b>, выплата <b class="num" id="win"></b></span><button class="primary">${change ? 'Сохранить' : 'Поставить'}</button></div>`,
+    <div class="row"><input class="num" type="number" inputmode="numeric" min="1" max="${max}" step="1" required aria-label="Сумма ставки в евро" placeholder="Сумма"${fixed ? ' readonly' : ''} value="${esc(fixed ?? old ?? ui.stake ?? '')}">
+    ${fixed ? '<span>фиксированная</span></div>' : `${[5, 10, 25].filter((v) => v < max).map((v) => `<button type="button" class="chip" data-amt="${v}">${v} €</button>`).join('')}<button type="button" class="chip" data-amt="${max}">Всё</button></div>`}
+    <div class="row between"><span>Кэф <b class="num" id="kef"></b>, выплата <b class="num" id="win"></b></span><button class="primary"${q?.left === 0 ? ' disabled' : ''}>${change ? 'Сохранить' : 'Поставить'}</button></div>`,
   async () => [await api.bet({ key: ui.key, legs: ui.picks, stake: Number(input.value), change: change?.id }), change ? 'Ставка изменена' : n > 1 ? 'Экспресс принят' : live ? 'Проверяем счёт, ставка скоро подтвердится' : 'Ставка принята']);
   const input = $('input', sheet);
   const update = () => { const v = Number(input.value), total = totalOdds(ui.picks); $('#kef').textContent = odd(total); ui.stake = v || null; $('#win').textContent = Number.isInteger(v) && v > 0 ? euro(v * total) : '–'; };

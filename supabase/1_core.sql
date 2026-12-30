@@ -29,6 +29,8 @@ alter table nba.users add column if not exists official text;
 alter table nba.users add column if not exists admin boolean not null default false;
 -- teams: три любимые команды по порядку, null = ещё не выбирал
 alter table nba.users add column if not exists teams text[];
+-- limits: личные правила ставок, null = обычные. Задаются только в SQL Editor: {"stake": 10 (ровно столько евро), "single": true (без экспрессов), "day": 3 (ставок за 24 часа)}
+alter table nba.users add column if not exists limits jsonb;
 create unique index if not exists users_official on nba.users (lower(official));
 update nba.users set admin = true where name_key = 'kors' and not admin;
 -- Сброс пароля: временный пароль живёт час рядом с обычным, обычный действует, пока не задан новый
@@ -554,7 +556,7 @@ declare s nba.settings;
 begin
   select * into s from nba.settings;
   return jsonb_build_object(
-    'me', (select jsonb_build_object('id', m.id, 'name', nba.shown(m), 'nick', coalesce(m.nick, m.name), 'login', m.name, 'admin', m.admin, 'teams', m.teams, 'balance', nba.balance(m.id)) from nba.users m where m.id = u),
+    'me', (select jsonb_build_object('id', m.id, 'name', nba.shown(m), 'nick', coalesce(m.nick, m.name), 'login', m.name, 'admin', m.admin, 'teams', m.teams, 'limits', m.limits, 'balance', nba.balance(m.id)) from nba.users m where m.id = u),
     'rules', jsonb_build_object('start', s.start_bonus, 'topup', s.topup_amount, 'below', s.topup_below), 'now', nba.ms(clock_timestamp()),
     'sync', jsonb_build_object('last', nba.ms(s.last_sync), 'error', s.sync_error),
     'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'nicked', x.nick is not null, 'official', x.official, 'teams', x.teams, 'balance', nba.balance(x.id),
@@ -671,9 +673,9 @@ end $$;
 drop function if exists public.nba_place_bet(text, uuid, text, text, text, int, numeric, int);
 create or replace function public.nba_place(p_token text, p_key uuid, p_legs jsonb, p_stake int)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare u bigint := nba.auth(p_token); e jsonb; g nba.games; k jsonb; b bigint; n int; total bigint; who text; seen text[] := '{}'; found int[] := '{}'; rows jsonb := '[]'; is_live boolean := false; o nba.props; pl text;
+declare u bigint := nba.auth(p_token); e jsonb; g nba.games; k jsonb; b bigint; n int; total bigint; who text; seen text[] := '{}'; found int[] := '{}'; rows jsonb := '[]'; is_live boolean := false; o nba.props; pl text; lim jsonb;
 begin
-  perform 1 from nba.users where id = u for update; -- ставки одного игрока идут по очереди
+  select limits into lim from nba.users where id = u for update; -- ставки одного игрока идут по очереди
   if p_key is null then perform nba.fail('Обнови страницу'); end if;
   if exists (select 1 from nba.bets where user_id = u and req_key = p_key) then return public.nba_state(p_token); end if;
   if p_stake is null or p_stake < 1 then perform nba.fail('Ставка: целое число евро, минимум 1'); end if;
@@ -681,6 +683,11 @@ begin
   n := jsonb_array_length(p_legs);
   if n < 1 then perform nba.fail('Выбери хотя бы одно событие'); end if;
   if n > 10 then perform nba.fail('В экспрессе может быть не больше 10 событий'); end if;
+  if p_stake <> (lim ->> 'stake')::int then perform nba.fail(format('По твоим правилам ставка ровно %s €', lim ->> 'stake')); end if;
+  if n > 1 and (lim ->> 'single')::boolean then perform nba.fail('По твоим правилам экспрессы недоступны'); end if;
+  -- удалённые и отменённые не считаются, при изменении прежняя ставка к этому моменту уже удалена
+  if (select count(*) from nba.bets where user_id = u and status not in ('removed', 'void') and placed > clock_timestamp() - interval '24 hours') >= (lim ->> 'day')::int then
+    perform nba.fail(format('По твоим правилам за сутки можно сделать не больше %s ставок', lim ->> 'day')); end if;
   for e in select * from jsonb_array_elements(p_legs) loop
     select * into g from nba.games where id = e ->> 'game';
     if g.id is null then perform nba.fail('Матч не найден'); end if;

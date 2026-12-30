@@ -41,21 +41,36 @@ const newKey = () => {
 const canTopup = () => S.me.balance < S.rules.below * 100;
 
 // ---------- вход ----------
+const known = { name: '', temp: '' }; // переносится между экранами входа и сброса
+const AUTH = {
+  login: ['Войти', 'Создать аккаунт', 'register'], register: ['Создать аккаунт', 'У меня уже есть аккаунт', 'login'],
+  reset: ['Получить временный пароль', 'Вернуться ко входу', 'login'], change: ['Сохранить и войти', 'Вернуться ко входу', 'login'],
+};
+const AUTH_TEXT = {
+  reset: 'Введи имя, под которым входишь. Не ник. Получишь временный пароль и сразу задашь новый.',
+  change: 'Придумай новый пароль. Временный действует час, старый перестанет работать после сохранения.',
+};
 function renderAuth() {
   closeSheet();
-  const reg = auth === 'register';
-  app.innerHTML = `<main class="auth"><h1>NBA Coins</h1><p>Прогнозы на НБА с друзьями. На старте 100 виртуальных евро, настоящих денег здесь нет.</p>
-    <form class="card"><label>Имя<input name="name" autocomplete="username" required maxlength="20"></label>
-    <label>Пароль<input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="6"></label>
-    ${reg ? '<label>Код приглашения<input name="invite" autocomplete="off" required></label>' : ''}
-    <button class="primary">${reg ? 'Создать аккаунт' : 'Войти'}</button></form>
-    <button class="link" data-auth>${reg ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}</button></main>`;
-  $('[data-auth]').onclick = () => { auth = reg ? 'login' : 'register'; renderAuth(); };
+  const [submit, other, next] = AUTH[auth], fresh = auth === 'register' || auth === 'change';
+  app.innerHTML = `<main class="auth"><h1>NBA Coins</h1><p>${AUTH_TEXT[auth] ?? 'Прогнозы на НБА с друзьями. На старте 100 виртуальных евро, настоящих денег здесь нет.'}</p>
+    <form class="card"><label>Имя<input name="name" autocomplete="username" required maxlength="20" value="${esc(known.name)}"${auth === 'change' ? ' readonly' : ''}></label>
+    ${auth === 'change' ? `<label>Временный пароль<input name="temp" autocomplete="off" required value="${esc(known.temp)}"></label>` : ''}
+    ${auth === 'reset' ? '' : `<label>${auth === 'change' ? 'Новый пароль' : 'Пароль'}<input name="password" type="password" autocomplete="${fresh ? 'new-password' : 'current-password'}" required minlength="6"></label>`}
+    ${auth === 'register' ? '<label>Код приглашения<input name="invite" autocomplete="off" required></label>' : ''}
+    <button class="primary">${submit}</button></form>
+    ${auth === 'login' ? '<button class="link" data-auth="reset">Забыли пароль?</button> ' : ''}<button class="link" data-auth="${next}">${other}</button></main>`;
+  const go = (to) => { auth = to; renderAuth(); };
+  for (const b of app.querySelectorAll('[data-auth]')) b.onclick = () => { known.name = $('[name=name]', app).value; go(b.dataset.auth); };
   $('form', app).onsubmit = async (e) => {
     e.preventDefault();
-    const btn = $('.primary', app); btn.disabled = true;
-    try { await api[auth](Object.fromEntries(new FormData(e.target))); await load(); }
-    catch (err) { toast(err.message); btn.disabled = false; }
+    const btn = $('.primary', app), d = Object.fromEntries(new FormData(e.target)); btn.disabled = true;
+    try {
+      const r = await api[auth](d);
+      if (r.temp || r.change) { Object.assign(known, { name: d.name, temp: r.temp ?? d.password }); go('change'); return $('[name=password]', app).focus(); }
+      Object.assign(known, { name: '', temp: '' }); auth = 'login';
+      await load();
+    } catch (err) { toast(err.message); btn.disabled = false; }
   };
 }
 

@@ -28,7 +28,8 @@ async function rpc(fn, args) {
 async function enter(fn, args) {
   const r = await rpc(fn, args);
   if (r.error) throw fail(r.error, 400);
-  token.set(r.token);
+  if (r.token) token.set(r.token);
+  return r;
 }
 
 const parts = collector();
@@ -37,6 +38,9 @@ export const api = {
   signedIn: () => Boolean(token.get()),
   register: (d) => enter('nba_register', { p_name: d.name, p_password: d.password, p_invite: d.invite }),
   login: (d) => enter('nba_login', { p_name: d.name, p_password: d.password }),
+  // сброс: временный пароль в ответе, по нему задаётся новый. Вход с временным возвращает { change: true }
+  reset: (d) => enter('nba_reset', { p_name: d.name }),
+  change: (d) => enter('nba_new_password', { p_name: d.name, p_temp: d.temp, p_password: d.password }),
   logout: async () => { const t = token.get(); token.set(null); if (t) await rpc('nba_logout', { p_token: t }); },
   // обновление экрана: база присылает только изменившиеся части
   state: async () => parts.merge(await rpc('nba_poll', { p_token: token.get(), p_seen: parts.seen() })),

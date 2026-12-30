@@ -29,6 +29,9 @@ alter table nba.users add column if not exists official text;
 alter table nba.users add column if not exists admin boolean not null default false;
 create unique index if not exists users_official on nba.users (lower(official));
 update nba.users set admin = true where name_key = 'kors' and not admin;
+-- Сброс пароля: временный пароль живёт час рядом с обычным, обычный действует, пока не задан новый
+alter table nba.users add column if not exists temp_hash text;
+alter table nba.users add column if not exists temp_until timestamptz;
 create table if not exists nba.sessions (
   token_hash text primary key,
   user_id bigint not null references nba.users on delete cascade,
@@ -479,6 +482,10 @@ begin
   return jsonb_build_object('token', nba.new_session(u));
 end $$;
 
+create or replace function nba.temp_ok(w nba.users, p text) returns boolean language sql volatile set search_path = '' as $$
+  select coalesce(w.temp_until > clock_timestamp() and extensions.crypt(left(coalesce(p, ''), 200), w.temp_hash) = w.temp_hash, false)
+$$;
+
 create or replace function public.nba_login(p_name text, p_password text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare k text := left(lower(trim(coalesce(p_name, ''))), 40); u nba.users;
@@ -486,10 +493,46 @@ begin
   delete from nba.attempts where at < clock_timestamp() - interval '1 day';
   if nba.blocked(k, 10) then return jsonb_build_object('error', 'Слишком много попыток, подожди 10 минут'); end if;
   select * into u from nba.users where name_key = k;
+  if nba.temp_ok(u, p_password) then return jsonb_build_object('change', true); end if; -- по временному не входят, только задают новый
   if u.id is null or extensions.crypt(left(coalesce(p_password, ''), 200), u.hash) <> u.hash then
     insert into nba.attempts (key) values (k);
     return jsonb_build_object('error', 'Неверное имя или пароль');
   end if;
+  return jsonb_build_object('token', nba.new_session(u.id));
+end $$;
+
+-- Сброс без проверки личности: временный пароль получает любой, кто знает имя для входа. Так решил владелец сайта.
+-- Аккаунт админа так не сбрасывается, для него пароль меняется в SQL Editor.
+create or replace function public.nba_reset(p_name text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare k text := left(lower(trim(coalesce(p_name, ''))), 40); u nba.users; t text := encode(extensions.gen_random_bytes(4), 'hex');
+begin
+  if nba.blocked('#reset', 30) or nba.blocked('#reset:' || k, 5) then return jsonb_build_object('error', 'Слишком много попыток, подожди 10 минут'); end if;
+  insert into nba.attempts (key) values ('#reset'), ('#reset:' || k);
+  select * into u from nba.users where name_key = k for update;
+  if u.id is null then return jsonb_build_object('error', 'Такого имени нет. Нужно имя для входа, а не ник'); end if;
+  if u.admin then return jsonb_build_object('error', 'Пароль админа здесь не сбрасывается'); end if;
+  update nba.users set temp_hash = extensions.crypt(t, extensions.gen_salt('bf', 10)), temp_until = clock_timestamp() + interval '1 hour' where id = u.id;
+  delete from nba.attempts where key = k; -- забывший пароль мог уже исчерпать попытки входа
+  return jsonb_build_object('temp', t);
+end $$;
+
+-- Новый пароль по временному: все прежние входы закрываются
+create or replace function public.nba_new_password(p_name text, p_temp text, p_password text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare k text := left(lower(trim(coalesce(p_name, ''))), 40); u nba.users;
+begin
+  if nba.blocked(k, 10) then return jsonb_build_object('error', 'Слишком много попыток, подожди 10 минут'); end if;
+  if length(coalesce(p_password, '')) < 6 then return jsonb_build_object('error', 'Пароль: минимум 6 символов'); end if;
+  if octet_length(p_password) > 72 then return jsonb_build_object('error', 'Пароль слишком длинный'); end if;
+  select * into u from nba.users where name_key = k for update;
+  if not nba.temp_ok(u, p_temp) then
+    insert into nba.attempts (key) values (k);
+    return jsonb_build_object('error', 'Временный пароль неверный или устарел, сбрось ещё раз');
+  end if;
+  if p_password = p_temp then return jsonb_build_object('error', 'Придумай пароль, отличный от временного'); end if;
+  update nba.users set hash = extensions.crypt(p_password, extensions.gen_salt('bf', 10)), temp_hash = null, temp_until = null where id = u.id;
+  delete from nba.sessions where user_id = u.id;
   return jsonb_build_object('token', nba.new_session(u.id));
 end $$;
 
@@ -722,7 +765,7 @@ end $$;
 revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
-  foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_props(text,text)', 'nba_topup(text,text)',
+  foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_reset(text)', 'nba_new_password(text,text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_props(text,text)', 'nba_topup(text,text)',
                            'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_official(text,bigint,text)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop

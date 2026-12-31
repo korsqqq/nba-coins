@@ -38,6 +38,11 @@ update nba.users set admin = true where name_key = 'kors' and not admin;
 -- Сброс пароля: временный пароль живёт час рядом с обычным, обычный действует, пока не задан новый
 alter table nba.users add column if not exists temp_hash text;
 alter table nba.users add column if not exists temp_until timestamptz;
+-- Прогнозы на сезон и голосование за лучших по позициям, без денег. key: вопрос (список в nba.check_pick), pick: список команд ["LAL"] или игрок [{"id", "name", "team"}].
+-- user_id null: итог, его вносит админ, по нему считаются очки. Прогнозы на сезон принимаются до settings.forecast_until, голосование без срока.
+create table if not exists nba.forecasts (key text not null, user_id bigint references nba.users on delete cascade, pick jsonb not null, updated timestamptz not null default now(), unique nulls not distinct (key, user_id));
+alter table nba.forecasts enable row level security;
+alter table nba.settings add column if not exists forecast_until timestamptz not null default '2027-02-01 00:00+01';
 create table if not exists nba.sessions (
   token_hash text primary key,
   user_id bigint not null references nba.users on delete cascade,
@@ -592,11 +597,17 @@ $$;
 -- Фото игроков: {номер: картинка}
 create or replace function nba.faces_json() returns jsonb language sql set search_path = '' as
 $$ select coalesce(jsonb_object_agg(id::text, avatar), '{}') from nba.users where avatar is not null $$;
+-- Прогнозы: {until, picks: {вопрос: {игрок: выбор}}, results: {вопрос: итог}}
+create or replace function nba.votes_json() returns jsonb language sql set search_path = '' as $$
+  select jsonb_build_object('until', (select nba.ms(forecast_until) from nba.settings),
+    'picks', (select coalesce(jsonb_object_agg(k.key, k.v), '{}') from (select key, jsonb_object_agg(user_id::text, pick) v from nba.forecasts where user_id is not null group by key) k),
+    'results', (select coalesce(jsonb_object_agg(key, pick), '{}') from nba.forecasts where user_id is null))
+$$;
 create or replace function public.nba_state(p_token text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare u bigint := nba.auth(p_token);
 begin
-  return nba.head_json(u) || jsonb_build_object('games', nba.games_json(), 'bets', nba.bets_json(), 'faces', nba.faces_json());
+  return nba.head_json(u) || jsonb_build_object('games', nba.games_json(), 'bets', nba.bets_json(), 'faces', nba.faces_json(), 'votes', nba.votes_json());
 end $$;
 -- Линия на игроков одного матча: отдельным запросом, только когда её открыли. open: принимаются ли ставки сейчас
 create or replace function nba.props_open(p_game text) returns boolean language sql stable set search_path = '' as $$
@@ -617,8 +628,8 @@ create or replace function public.nba_poll(p_token text, p_seen jsonb default '{
 language plpgsql security definer set search_path = '' as $$
 declare u bigint := nba.auth(p_token); k text; v jsonb; h text; parts jsonb := '{}';
 begin
-  foreach k in array array['live', 'games', 'open', 'done', 'faces'] loop
-    v := case k when 'live' then nba.games_json(true) when 'games' then nba.games_json(false) when 'open' then nba.bets_json(false) when 'done' then nba.bets_json(true) else nba.faces_json() end;
+  foreach k in array array['live', 'games', 'open', 'done', 'faces', 'votes'] loop
+    v := case k when 'live' then nba.games_json(true) when 'games' then nba.games_json(false) when 'open' then nba.bets_json(false) when 'done' then nba.bets_json(true) when 'votes' then nba.votes_json() else nba.faces_json() end;
     h := md5(v::text);
     if p_seen ->> k is distinct from h then parts := parts || jsonb_build_object(k, jsonb_build_object('h', h, 'v', v)); end if;
   end loop;
@@ -666,6 +677,45 @@ begin
   if coalesce(cardinality(t), 0) <> 3 or (select count(distinct v) from unnest(t) v) <> 3 then perform nba.fail('Нужно выбрать три разные команды'); end if;
   if (t <@ string_to_array('ATL BOS BKN CHA CHI CLE DAL DEN DET GS HOU IND LAC LAL MEM MIA MIL MIN NO NY OKC ORL PHI PHX POR SAC SA TOR UTAH WSH', ' ')) is not true then perform nba.fail('Такой команды нет'); end if;
   update nba.users set teams = t where id = u;
+  return public.nba_state(p_token);
+end $$;
+
+-- Приводит выбор к виду для хранения или отказывает. Команды и конференции проверяются, имя игрока только показывается
+create or replace function nba.check_pick(k text, p jsonb) returns jsonb language plpgsql immutable set search_path = '' as $$
+declare east text[] := string_to_array('ATL BOS BKN CHA CHI CLE DET IND MIA MIL NY ORL PHI TOR WSH', ' '); west text[] := string_to_array('DAL DEN GS HOU LAC LAL MEM MIN NO OKC PHX POR SAC SA UTAH', ' ');
+  side text := substring(k from '^(?:po|fin|as)_([ew])'); ok text[]; t text[]; n int; x jsonb;
+begin
+  if k is null or k !~ '^(po_[ew]|fin_[ew]|champ|best|mvp|dpoy|roy|mip|smoy|fmvp|pts|reb|ast|as_[ew]_(pg|sg|sf|pf|c))$' or jsonb_typeof(p) is distinct from 'array' then perform nba.fail('Обнови страницу'); end if;
+  ok := case side when 'e' then east when 'w' then west else east || west end;
+  if k ~ '^(po_|fin_|champ|best)' then
+    n := case when k like 'po%' then 8 else 1 end;
+    select array_agg(v order by v) into t from jsonb_array_elements_text(p) v;
+    if coalesce(cardinality(t), 0) <> n or (select count(distinct v) from unnest(t) v) <> n then perform nba.fail(case n when 8 then 'Нужно выбрать 8 разных команд' else 'Нужно выбрать одну команду' end); end if;
+    if (t <@ ok) is not true then perform nba.fail('Такой команды нет в этой конференции'); end if;
+    return to_jsonb(t);
+  end if;
+  x := p -> 0;
+  if jsonb_array_length(p) <> 1 or jsonb_typeof(x) <> 'object' or coalesce(x ->> 'id', '') !~ '^[0-9]{1,12}$' or length(trim(coalesce(x ->> 'name', ''))) not between 2 and 40 then perform nba.fail('Нужно выбрать одного игрока'); end if;
+  if (x ->> 'team' = any (ok)) is not true then perform nba.fail('Игрок не из этой конференции'); end if;
+  return jsonb_build_array(jsonb_build_object('id', x ->> 'id', 'name', trim(x ->> 'name'), 'team', x ->> 'team'));
+end $$;
+-- p_pick: пустой список снимает выбор. p_result: админ вносит итог вопроса
+create or replace function public.nba_forecast(p_token text, p_key text, p_pick jsonb, p_result boolean default false) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u bigint := nba.auth(p_token); who bigint := case when p_result then null else u end; v jsonb;
+begin
+  perform 1 from nba.users where id = u for update; -- выборы одного игрока по очереди
+  if p_result and not (select admin from nba.users where id = u) then perform nba.fail('Итоги вносит только админ'); end if;
+  if p_key like 'as%' then
+    if p_result then perform nba.fail('У голосования нет итога'); end if;
+  elsif not coalesce(p_result, false) and now() >= (select forecast_until from nba.settings) then perform nba.fail('Прогнозы на сезон уже закрыты'); end if;
+  if p_pick = '[]' then
+    delete from nba.forecasts where key = p_key and user_id is not distinct from who;
+  else
+    v := nba.check_pick(p_key, p_pick);
+    if p_key like 'as%' and exists (select 1 from nba.forecasts where user_id = u and key like 'as%' and key <> p_key and pick -> 0 ->> 'id' = v -> 0 ->> 'id') then perform nba.fail('Этот игрок уже стоит у тебя на другой позиции'); end if;
+    insert into nba.forecasts (key, user_id, pick) values (p_key, who, v) on conflict (key, user_id) do update set pick = excluded.pick, updated = now();
+  end if;
   return public.nba_state(p_token);
 end $$;
 
@@ -790,7 +840,7 @@ revoke all on all tables in schema nba from public;
 revoke all on all functions in schema nba from public;
 do $$ declare r text; f text; begin
   foreach f in array array['nba_register(text,text,text)', 'nba_login(text,text)', 'nba_reset(text)', 'nba_new_password(text,text,text)', 'nba_logout(text)', 'nba_state(text)', 'nba_poll(text,jsonb)', 'nba_props(text,text)', 'nba_topup(text,text)',
-                           'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_official(text,bigint,text)', 'nba_teams(text,jsonb)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
+                           'nba_place(text,uuid,jsonb,int)', 'nba_profile(text,text,text)', 'nba_official(text,bigint,text)', 'nba_teams(text,jsonb)', 'nba_forecast(text,text,jsonb,boolean)', 'nba_remove(text,bigint)', 'nba_change(text,bigint,uuid,jsonb,int)'] loop
     execute 'revoke all on function public.' || f || ' from public';
     foreach r in array array['anon', 'authenticated'] loop
       if exists (select 1 from pg_roles where rolname = r) then

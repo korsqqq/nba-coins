@@ -79,7 +79,7 @@ export function parseRoster(j) {
       id: String(a.id), name: a.displayName, number: a.jersey ?? null, pos: a.position?.abbreviation ?? null, role: POS[a.position?.abbreviation] ?? a.position?.displayName ?? null,
       born: a.dateOfBirth ? Date.parse(a.dateOfBirth) : null, age: a.age ?? null, cm: a.height ? Math.round(a.height * 2.54) : null, kg: a.weight ? Math.round(a.weight * 0.4536) : null,
       place: a.birthPlace ? [a.birthPlace.city, COUNTRY[a.birthPlace.country] ?? a.birthPlace.country].filter(Boolean).join(', ') || null : null,
-      college: a.college?.name ?? null, debut: a.debutYear ?? null, salary: a.contract?.salary || null,
+      college: a.college?.name ?? null, debut: a.debutYear ?? null, rookie: a.experience?.years === 0, salary: a.contract?.salary || null,
     })).sort((a, b) => 'GFC'.indexOf(a.pos) - 'GFC'.indexOf(b.pos) || a.name.localeCompare(b.name)),
   };
 }

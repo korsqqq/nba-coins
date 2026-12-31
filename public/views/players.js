@@ -5,7 +5,7 @@ import { MARKETS, BASIC, linesOf, samePick } from '../props.js';
 // Вкладка «Игроки» в карточке матча. Список показывает только основную линию, остальное раскрывается.
 export const playersUi = () => ({ view: 'market', market: 'pts', query: '', player: null, open: new Set() });
 const logs = new Map(); // игрок: журнал игр, null: не загрузился, 'wait': загружается
-const face = (p, w) => `<span class="face-pic" style="--w:${w}px"><i aria-hidden="true">${esc(p.name.split(' ').map((x) => x[0]).join('').slice(0, 2))}</i><img src="${esc(photo(p.id, w * 2))}" alt="" width="${w}" height="${Math.round(w * 0.73)}" loading="lazy"></span>`;
+export const face = (p, w) => `<span class="face-pic" style="--w:${w}px"><i aria-hidden="true">${esc(p.name.split(' ').map((x) => x[0]).join('').slice(0, 2))}</i><img src="${esc(photo(p.id, w * 2))}" alt="" width="${w}" height="${Math.round(w * 0.73)}" loading="lazy"></span>`;
 const POS = { G: 'защитник', F: 'форвард', C: 'центровой' };
 const SIDE = { over: (l) => `Больше ${l.line}`, under: (l) => `Меньше ${l.line}`, atleast: (l) => `${l.line}+`, yes: () => 'Да' };
 const one = (v) => v.toFixed(1).replace('.', ',');

@@ -383,6 +383,37 @@ select { background: var(--field); color: inherit; font: inherit; border: 1px so
 .voters { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
 .voters > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
 .poll .note { padding: 8px 0 14px; }
+/* прогнозы и голосование */
+.lead { padding: 0 0 4px; }
+.ask > div:first-child { display: flex; align-items: center; gap: 12px; }
+.ask > div > [data-fold] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 0; text-align: left; }
+.ask small { color: var(--muted); }
+.ask [data-fold]:hover .arrow { color: var(--link); }
+.ask .chip { flex: none; }
+.ask .todo { background: var(--accent); color: var(--ink); font-weight: 600; }
+.ask .todo:hover { background: var(--hover); }
+.slot { flex: none; display: grid; place-items: center; width: 52px; }
+.slot > i, .five > div > i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--raised); color: var(--muted); font-style: normal; font-weight: 600; }
+.minis { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.answers { padding: 0 0 14px; }
+.answers .note { padding: 6px 0; text-align: left; }
+.answers .face-pic { background: var(--raised); }
+.fact { padding: 4px 0; font-size: 15px; }
+.player { display: flex; align-items: center; gap: 12px; }
+.list .player > .avatar { display: grid; }
+.five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; text-align: center; }
+.five > div { display: grid; justify-items: center; align-content: end; gap: 4px; }
+.five b { max-width: 100%; font-size: clamp(11px, 3.2vw, 14px); font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.five small { color: var(--muted); font-size: 12px; }
+.options { display: grid; gap: 8px; justify-items: stretch; }
+.options > .link { justify-self: start; padding: 4px 0; }
+.men { display: grid; gap: 6px; max-height: min(46vh, 420px); overflow-y: auto; }
+.men button { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 16px; background: var(--raised); text-align: left; }
+.men button:hover { background: var(--fill); }
+.men [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); }
+.men b, .men small { display: block; }
+.men b { font-weight: 600; }
+.men small { color: var(--muted); }
 .solo + .poll { max-width: none; }
 .solo-btn { display: block; margin: 0 auto 16px; }
 .trio { display: flex; justify-content: center; gap: 18px; }

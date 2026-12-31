@@ -48,6 +48,7 @@ export const api = {
   // avatar: undefined = не менять, '' = убрать
   profile: ({ nick, avatar }) => rpc('nba_profile', { p_token: token.get(), p_nick: nick, p_avatar: avatar ?? null }),
   teams: (list) => rpc('nba_teams', { p_token: token.get(), p_teams: list }), // любимые, по порядку
+  forecast: (key, pick, result) => rpc('nba_forecast', { p_token: token.get(), p_key: key, p_pick: pick, p_result: result }), // result: итог, только админ
   official: (id, name) => rpc('nba_official', { p_token: token.get(), p_user: id, p_name: name }), // только админ
   props: (game) => rpc('nba_props', { p_token: token.get(), p_game: game }),
   remove: (id) => rpc('nba_remove', { p_token: token.get(), p_bet: id }),

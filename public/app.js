@@ -9,23 +9,27 @@ import { openMatch, refreshMatch, closeMatch } from './views/match.js';
 import { addPick, findLine, parseProps, quota } from './props.js';
 import { newsView } from './views/news.js';
 import { meView, lockReason } from './views/me.js';
+import { voteView, question, mine as myPick, conf, sortFor } from './views/vote.js';
+import { face } from './views/players.js';
+import { nba, teamId } from './nba.js';
 import { TEAMS, emblem, fan, dress, undress, toggle, setLook } from './teams.js';
 
-const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView], news: ['Что нового', newsView] };
+const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], vote: ['Прогнозы', voteView], me: ['Кабинет', meView], news: ['Что нового', newsView] };
 const TABS = Object.keys(VIEWS).filter((k) => k !== 'me' && k !== 'news'); // в кабинет ведёт имя в шапке, в «Что нового» ссылка внизу
 // подзаголовки разделов. У кабинета и новостей заголовок свой
-const HEAD = { games: 'Выбери исход. Или собери экспресс.', bets: 'Все прогнозы, твои и друзей.', table: 'Положение команд и результаты.', stats: 'Кто впереди и на чём.' };
+const HEAD = { games: 'Выбери исход. Или собери экспресс.', bets: 'Все ставки, твои и друзей.', table: 'Положение команд и результаты.', stats: 'Кто впереди и на чём.', vote: 'Кто возьмёт титул и награды.' };
 const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONS = {
   games: icon('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6 6c3 3.4 3 8.6 0 12M18 6c-3 3.4-3 8.6 0 12"/>'),
   bets: icon('<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4zM14 9v1.5M14 13.5V15"/>'),
   table: icon('<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>'),
   stats: icon('<path d="M5 19v-6M12 19V5M19 19v-9"/>'),
+  vote: icon('<path d="M7.5 4.5h9V10a4.5 4.5 0 0 1-9 0zM7.5 6H4.5v1.5a3 3 0 0 0 3 3M16.5 6h3v1.5a3 3 0 0 1-3 3M12 14.5V18M8.5 19.5h7"/>'),
 };
 const logo = (w) => `<img class="coin" src="logo.svg" alt="" width="${w}" height="${w}" decoding="sync">`;
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
-const ui = { tab: 'games', games: 'next', bets: 'all', betsBy: 'date', betsWho: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open', clash: null }; // change: номер ставки, которую меняем
+const ui = { tab: 'games', games: 'next', bets: 'all', betsBy: 'date', betsWho: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open', vote: 'season', clash: null }; // change: номер ставки, которую меняем
 const MAX_LEGS = 10;
 
 let toastTimer;
@@ -224,7 +228,7 @@ function profileSheet() {
     try { const p = await shrink(file); if (sheetMode === 'profile') { photo = p; show(); } } catch (err) { toast(err.message); }
   };
 }
-const crests = () => `<div class="crest">${Object.entries(TEAMS).map(([k, [name]]) => `<button type="button" data-crest="${k}"><img src="${emblem(k)}" alt="" width="44" height="44" loading="lazy">${name}</button>`).join('')}</div>`;
+const crests = (list = Object.keys(TEAMS)) => `<div class="crest">${list.map((k) => [k, TEAMS[k]]).map(([k, [name]]) => `<button type="button" data-crest="${k}"><img src="${emblem(k)}" alt="" width="44" height="44" loading="lazy">${name}</button>`).join('')}</div>`;
 // топ-3 любимых команд. Номер на эмблеме: место, повторное нажатие снимает выбор
 function teamsSheet() {
   closeSheet();
@@ -260,6 +264,46 @@ function lookSheet() {
     const k = e.target.closest('button')?.dataset.crest;
     if (k) { mine = mine.includes(k) ? mine.filter((x) => x !== k) : [...mine, k]; show(); }
   };
+}
+// прогноз или голос. Игрок выбирается в два шага: команда, потом состав. result: админ вносит итог
+function voteSheet(key, result = false) {
+  const q = question(key);
+  closeSheet();
+  let picked = [...((result ? S.votes.results[key] : myPick(S, key)) ?? [])], team = null;
+  const had = picked.length > 0, byTeam = q.kind === 'team';
+  openSheet('vote', `<div class="what"><b>${result ? 'Итог: ' : ''}${q.label}</b><span></span></div><div class="options"></div>
+    <div class="row"><button class="primary"></button>${had ? '<button type="button" class="link" data-none>Убрать выбор</button>' : ''}</div>`,
+  async () => [await api.forecast(key, picked, result), !picked.length ? 'Выбор убран' : result ? 'Итог внесён' : 'Выбор сохранён']);
+  const box = $('.options', sheet), hint = $('.what span', sheet), save = $('.primary', sheet);
+  const mark = () => {
+    box.querySelectorAll('[data-crest]').forEach((b) => { const on = byTeam ? picked.includes(b.dataset.crest) : picked[0]?.team === b.dataset.crest; b.setAttribute('aria-pressed', on); $('i', b)?.remove(); if (on) b.insertAdjacentHTML('beforeend', '<i aria-hidden="true">✓</i>'); });
+    box.querySelectorAll('[data-man]').forEach((b) => b.setAttribute('aria-pressed', picked[0]?.id === b.dataset.man));
+    save.disabled = picked.length !== q.n;
+    save.textContent = q.n > 1 && picked.length < q.n ? `Выбрано ${picked.length} из ${q.n}` : byTeam || !picked.length ? 'Сохранить' : `Сохранить: ${picked[0].name}`;
+  };
+  const teams = () => { team = null; hint.textContent = q.n > 1 ? `Отметь ${q.n} команд.` : byTeam ? 'Выбери команду.' : 'Сначала команда, потом игрок.'; box.innerHTML = crests(conf(q.side)); mark(); };
+  const roster = async (t) => {
+    team = t; hint.textContent = `${TEAMS[t][0]}: выбери игрока.`;
+    const back = '<button type="button" class="link" data-back>‹ Другая команда</button>';
+    box.innerHTML = `${back}<p class="empty">Загружаем состав…</p>`;
+    const r = await nba.roster(teamId(t)).catch(() => null);
+    if (team !== t || !box.isConnected) return;
+    box.innerHTML = back + (r ? `<div class="men">${sortFor(q, r.players).map((p) => `<button type="button" data-man="${esc(p.id)}">${face(p, 52)}<span><b>${esc(p.name)}</b><small>${esc([p.role, p.rookie && 'новичок'].filter(Boolean).join(', '))}</small></span></button>`).join('')}</div>` : '<p class="empty">Состав не загрузился. Попробуй ещё раз.</p>');
+    mark();
+  };
+  box.onclick = (e) => {
+    const b = e.target.closest('button'), k = b?.dataset.crest;
+    if (!b) return;
+    if ('back' in b.dataset) teams();
+    else if (b.dataset.man) { picked = [{ id: b.dataset.man, name: $('b', b).textContent, team }]; mark(); }
+    else if (!byTeam) roster(k);
+    else if (picked.includes(k)) { picked = picked.filter((x) => x !== k); mark(); }
+    else if (q.n === 1) { picked = [k]; mark(); }
+    else if (picked.length < q.n) { picked.push(k); mark(); }
+    else toast(`Уже выбрано ${q.n}, сначала сними одну`);
+  };
+  if (had) $('[data-none]', sheet).onclick = () => { picked = []; save.disabled = false; $('form', sheet).requestSubmit(); };
+  teams();
 }
 // при первом заходе предлагаем сами, один раз. Потом выбор лежит в кабинете
 function offerTeams() {
@@ -320,6 +364,8 @@ app.addEventListener('click', async (e) => {
   else if ('topup' in b.dataset) topupSheet();
   else if ('profile' in b.dataset) profileSheet();
   else if ('teams' in b.dataset) teamsSheet();
+  else if (b.dataset.vote) voteSheet(b.dataset.vote);
+  else if (b.dataset.result) voteSheet(b.dataset.result, true);
   else if ('look' in b.dataset) lookSheet();
   else if ('calm' in b.dataset) { toggle(); render(); }
   else if ('out' in b.dataset) { S = null; ui.tab = 'games'; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }

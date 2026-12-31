@@ -31,6 +31,8 @@ alter table nba.users add column if not exists admin boolean not null default fa
 alter table nba.users add column if not exists teams text[];
 -- limits: личные правила ставок, null = обычные. Задаются только в SQL Editor: {"stake": 10 (ровно столько евро), "single": true (без экспрессов), "day": 3 (ставок за 24 часа)}
 alter table nba.users add column if not exists limits jsonb;
+-- no_poll: не участвует в результатах голосования за любимые команды. Задаётся только в SQL Editor, цвета сайта у него работают как у всех
+alter table nba.users add column if not exists no_poll boolean not null default false;
 create unique index if not exists users_official on nba.users (lower(official));
 update nba.users set admin = true where name_key = 'kors' and not admin;
 -- Сброс пароля: временный пароль живёт час рядом с обычным, обычный действует, пока не задан новый
@@ -559,7 +561,7 @@ begin
     'me', (select jsonb_build_object('id', m.id, 'name', nba.shown(m), 'nick', coalesce(m.nick, m.name), 'login', m.name, 'admin', m.admin, 'teams', m.teams, 'limits', m.limits, 'balance', nba.balance(m.id)) from nba.users m where m.id = u),
     'rules', jsonb_build_object('start', s.start_bonus, 'topup', s.topup_amount, 'below', s.topup_below), 'now', nba.ms(clock_timestamp()),
     'sync', jsonb_build_object('last', nba.ms(s.last_sync), 'error', s.sync_error),
-    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'nicked', x.nick is not null, 'official', x.official, 'teams', x.teams, 'balance', nba.balance(x.id),
+    'users', (select jsonb_agg(jsonb_build_object('id', x.id, 'name', nba.shown(x), 'nick', coalesce(x.nick, x.name), 'nicked', x.nick is not null, 'official', x.official, 'teams', x.teams, 'no_poll', x.no_poll, 'balance', nba.balance(x.id),
       'topups', (select count(*) from nba.ledger l where l.user_id = x.id and l.kind = 'topup'),
       'deposited', (select coalesce(sum(amount), 0) from nba.ledger l where l.user_id = x.id and l.kind in ('start', 'topup'))) order by x.id) from nba.users x));
 end $$;

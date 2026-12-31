@@ -40,6 +40,11 @@ test('голоса: больше голосов выше, при равенст�
   const S = { users: [{ name: 'А', teams: ['GS', 'LAL', 'BOS'] }, { name: 'Б', teams: ['LAL', 'NY', 'GS'] }, { name: 'В', teams: null }] };
   assert.deepEqual(votes(S).map((v) => [v.team, v.who.length]), [['LAL', 2], ['GS', 2], ['NY', 1], ['BOS', 1]]);
   assert.equal(votesBanner({ users: [{ name: 'А', teams: null }] }, new Set()), '');
+  // no_poll: ни голосов, ни имени, ни места в счётчике
+  const T = { me: { teams: null }, users: [...S.users.map((u, id) => ({ ...u, id })), { id: 9, name: 'Скрытый', teams: ['LAL', 'NY', 'MIA'], no_poll: true }, { id: 10, name: 'Тихий', teams: null, no_poll: true }] };
+  assert.deepEqual(votes(T).map((v) => [v.team, v.who.length]), [['LAL', 2], ['GS', 2], ['NY', 1], ['BOS', 1]]);
+  const html = votesBanner(T, new Set(['votes']));
+  assert.match(html, /Проголосовали 2 из 3/); assert.doesNotMatch(html, /Скрытый|Тихий/); assert.match(html, /Ещё не выбрали: В\./);
 });
 
 test('база принимает только три разные настоящие команды', async () => {
@@ -58,6 +63,7 @@ test('база принимает только три разные настоя�
   assert.deepEqual(s.me.teams, ['NY', 'GS', 'LAL']);
   const poll = (await q("select public.nba_poll($1, '{}') r", b))[0].r;
   assert.equal(poll.me.teams, null);
+  assert.deepEqual(poll.users.map((u) => u.no_poll), [false, false]);
   assert.deepEqual(poll.users.map((u) => u.teams), [['NY', 'GS', 'LAL'], null]);
   for (const t of Object.keys(TEAMS)) await pick(b, [t, ...['LAL', 'GS', 'BOS'].filter((x) => x !== t).slice(0, 2)]);
 });

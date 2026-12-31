@@ -395,6 +395,7 @@ export default {
   'Расчётные кэфы по счёту и времени, не букмекерские': 'Odds calculated from the score and time, not from a bookmaker',
   'Коэффициенты появятся ближе к матчу': 'Odds will appear closer to the game',
   'Приём лайва закрыт': 'Live betting is closed',
+  'Приём до матча закрыт, лайв откроется с началом игры': 'Pre-game betting is closed, live betting opens at tip-off',
   'Ближайшие': 'Upcoming',
   'Сыгранные': 'Finished',
   'Какие матчи показать': 'Which games to show',

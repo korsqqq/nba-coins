@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchGroups, matchBets } from '../public/views/games.js';
+import { matchGroups, matchBets, gamesView } from '../public/views/games.js';
 
 const g = { id: '1', state: 'pre', home: { name: 'Rockets' }, away: { name: 'Suns' } };
 const leg = (o = {}) => ({ game_id: '1', market: 'ml', side: 'home', line: null, odds: 150, status: 'pending', game: g, ...o });
@@ -29,4 +29,16 @@ test('ставки матча: до трёх видны сразу, больше
 test('ставки матча: имена экранируются', () => {
   const html = matchBets(state([bet(1, { user: '<b>' }), bet(2), bet(2), bet(2)]), g, new Set());
   assert.ok(!html.includes('<b><b>'));
+});
+test('карточка: время начала прошло, а матч ещё не идёт — вместо кэфов объяснение', () => {
+  const side = (o) => ({ odds: o, line: null }), team = (abbr) => ({ name: abbr, abbr, score: 0 });
+  const game = (o) => ({ ...g, home: team('AAA'), away: team('BBB'), status: 'STATUS_SCHEDULED', odds: { ml: { home: side(213), away: side(175) } }, ...o });
+  const html = (o) => gamesView({ ...state([]), games: [game(o)] }, { games: 'next', picks: [], open: new Set() });
+  const past = Date.now() - 60e3, note = /Приём до матча закрыт/;
+  assert.match(html({ start: past }), note);
+  assert.ok(!html({ start: past }).includes('data-pick'));
+  const open = html({ start: Date.now() + 60e3 });
+  assert.ok(open.includes('data-pick') && !note.test(open));
+  assert.doesNotMatch(html({ start: past, odds: null }), note);
+  assert.doesNotMatch(html({ start: past, status: 'STATUS_POSTPONED' }), note);
 });

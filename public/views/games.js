@@ -4,6 +4,8 @@ import { money, betCount } from './bets.js';
 import { tr } from '../i18n.js';
 
 const soon = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
+// Время начала прошло, а ESPN ещё не отметил старт: до матча уже нельзя, лайва ещё нет
+const starting = (g) => g.state === 'pre' && g.start <= Date.now() && g.status === 'STATUS_SCHEDULED' && Boolean(g.odds);
 
 function button(g, picks, market, side, label) {
   const on = picks.some((p) => !p.player && p.gameId === g.id && p.market === market && p.side === side);
@@ -57,7 +59,7 @@ function card(S, g, picks, open) {
     <div class="face">${team('home', 'away')}<div class="mid"><b class="num">${played ? `${g.home.score}:${g.away.score}` : time(g.start)}</b><span>${label}</span></div>${team('away', 'home')}</div>
     ${played ? `<button class="chip more" data-match="${esc(g.id)}">${tr('Ход игры, статистика, графики')}</button>` : soon(g) && g.props ? `<button class="chip more" data-match="${esc(g.id)}">${tr('Ставки на игроков')}</button>` : ''}
     ${canBet(g) ? markets(g, picks) + (g.odds.live ? `<p class="note">${tr('Расчётные кэфы по счёту и времени, не букмекерские')}</p>` : '')
-      : soon(g) ? `<p class="note">${tr('Коэффициенты появятся ближе к матчу')}</p>` : g.state === 'in' ? `<p class="note">${tr('Приём лайва закрыт')}</p>` : ''}
+      : soon(g) ? `<p class="note">${tr('Коэффициенты появятся ближе к матчу')}</p>` : starting(g) ? `<p class="note">${tr('Приём до матча закрыт, лайв откроется с началом игры')}</p>` : g.state === 'in' ? `<p class="note">${tr('Приём лайва закрыт')}</p>` : ''}
     ${matchBets(S, g, open)}</article>`;
 }
 function byDay(S, list, picks, open) {

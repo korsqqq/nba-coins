@@ -36,6 +36,25 @@ test('случайная команда: не та же, что в прошлы�
   assert.equal(choose(null), null);
 });
 
+test('свой дизайн: важнее топ-3, у каждого игрока свой, пустой список возвращает топ-3', async () => {
+  const mem = new Map(), none = () => {};
+  globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const box = {}, root = { classList: { toggle: none }, style: { setProperty: none, removeProperty: none } };
+  globalThis.document = { documentElement: root, querySelector: (s) => (s === '#fan' ? box : { content: '' }) };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (k) => base[k.slice(2)] });
+  const t = await import('../public/teams.js?look'), top = ['LAL', 'GS', 'BOS'], on = (k) => box.innerHTML.includes(`/${k}.png`);
+  t.setLook(1, ['MIA']); t.dress(top, 1);
+  assert.ok(on('mia')); assert.deepEqual(t.fan.teams(), ['MIA']);
+  t.toggle(); assert.equal(box.innerHTML, '');
+  t.setLook(1, ['DEN', 'NY']); t.dress(top, 1); // выбор включает оформление обратно
+  assert.ok(on('den') || on('ny'));
+  t.dress(top, 2); assert.ok(on('lal') || on('gs') || on('bos'));
+  t.undress(); assert.equal(box.innerHTML, ''); assert.equal(t.fan.teams(), null);
+  assert.deepEqual(t.fan.look(1), ['DEN', 'NY']); // выход из аккаунта выбор не стирает
+  t.setLook(1, []); t.dress(top, 1); assert.ok(on('lal') || on('gs') || on('bos'));
+  t.dress(null, 1); assert.equal(box.innerHTML, ''); assert.equal(t.fan.teams(), null);
+});
+
 test('голоса: больше голосов выше, при равенстве решают места', () => {
   const S = { users: [{ name: 'А', teams: ['GS', 'LAL', 'BOS'] }, { name: 'Б', teams: ['LAL', 'NY', 'GS'] }, { name: 'В', teams: null }] };
   assert.deepEqual(votes(S).map((v) => [v.team, v.who.length]), [['LAL', 2], ['GS', 2], ['NY', 1], ['BOS', 1]]);

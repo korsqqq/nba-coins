@@ -9,7 +9,7 @@ import { openMatch, refreshMatch, closeMatch } from './views/match.js';
 import { addPick, findLine, parseProps, quota } from './props.js';
 import { newsView } from './views/news.js';
 import { meView, lockReason } from './views/me.js';
-import { TEAMS, emblem, fan, dress, undress, toggle } from './teams.js';
+import { TEAMS, emblem, fan, dress, undress, toggle, setLook } from './teams.js';
 
 const VIEWS = { games: ['Матчи', gamesView], bets: ['Ставки', betsView], table: ['Таблица', tableView, tableMounted], stats: ['Статистика', statsView, statsMounted], me: ['Кабинет', meView], news: ['Что нового', newsView] };
 const TABS = Object.keys(VIEWS).filter((k) => k !== 'me' && k !== 'news'); // в кабинет ведёт имя в шапке, в «Что нового» ссылка внизу
@@ -79,7 +79,7 @@ function renderAuth() {
 
 // ---------- экран ----------
 function render(slide = 0) {
-  dress(S.me.teams);
+  dress(S.me.teams, S.me.id);
   const [, view, mounted] = VIEWS[ui.tab];
   const old = S.now - (S.sync.last ?? 0) > 15 * 60e3;
   app.innerHTML = `<div class="wrap"><header><div class="brand"><button data-home title="На главную, к матчам">${logo(34)}<span>NBA <em>Coins</em></span></button></div>
@@ -224,13 +224,14 @@ function profileSheet() {
     try { const p = await shrink(file); if (sheetMode === 'profile') { photo = p; show(); } } catch (err) { toast(err.message); }
   };
 }
+const crests = () => `<div class="crest">${Object.entries(TEAMS).map(([k, [name]]) => `<button type="button" data-crest="${k}"><img src="${emblem(k)}" alt="" width="44" height="44" loading="lazy">${name}</button>`).join('')}</div>`;
 // топ-3 любимых команд. Номер на эмблеме: место, повторное нажатие снимает выбор
 function teamsSheet() {
   closeSheet();
   let mine = [...(S.me.teams ?? [])];
-  openSheet('teams', `<div class="what"><b>Твои 3 любимые команды</b><span>Сайт будет в цветах одной из них, при каждом заходе случайной.</span></div>
-    <div class="crest">${Object.entries(TEAMS).map(([k, [name]]) => `<button type="button" data-crest="${k}"><img src="${emblem(k)}" alt="" width="44" height="44" loading="lazy">${name}</button>`).join('')}</div>
-    <button class="primary"></button>`, async () => [await api.teams(mine), 'Голос принят, цвета обновлены']);
+  openSheet('teams', `<div class="what"><b>Твои 3 любимые команды</b><span>${fan.look(S.me.id) ? 'Это голос. Цвета сайта сейчас из твоего дизайна в кабинете.' : 'Сайт будет в цветах одной из них, при каждом заходе случайной.'}</span></div>
+    ${crests()}
+    <button class="primary"></button>`, async () => [await api.teams(mine), fan.look(S.me.id) ? 'Голос принят' : 'Голос принят, цвета обновлены']);
   const show = () => {
     sheet.querySelectorAll('[data-crest]').forEach((b) => { const n = mine.indexOf(b.dataset.crest); b.setAttribute('aria-pressed', n >= 0); $('i', b)?.remove(); if (n >= 0) b.insertAdjacentHTML('beforeend', `<i>${n + 1}</i>`); });
     const b = $('.primary', sheet); b.disabled = mine.length !== 3; b.textContent = mine.length === 3 ? 'Сохранить' : `Выбрано ${mine.length} из 3`;
@@ -241,6 +242,23 @@ function teamsSheet() {
     if (!k) return;
     if (mine.includes(k)) mine = mine.filter((x) => x !== k); else if (mine.length < 3) mine.push(k); else return toast('Уже выбраны три, сначала сними одну');
     show();
+  };
+}
+// свой дизайн: одна команда или несколько, на голос за топ-3 не влияет
+function lookSheet() {
+  closeSheet();
+  let mine = [...(fan.look(S.me.id) ?? [])];
+  openSheet('look', `<div class="what"><b>Выбери свой дизайн</b><span>Одна команда: сайт всегда в её цветах. Несколько: при каждом заходе случайная из них. На голос за топ-3 не влияет.</span></div>
+    ${crests()}
+    <button class="primary"></button>`, async () => { setLook(S.me.id, mine); return [S, mine.length ? 'Дизайн обновлён' : 'Свой дизайн снят']; });
+  const show = () => {
+    sheet.querySelectorAll('[data-crest]').forEach((b) => { const on = mine.includes(b.dataset.crest); b.setAttribute('aria-pressed', on); $('i', b)?.remove(); if (on) b.insertAdjacentHTML('beforeend', '<i aria-hidden="true">✓</i>'); });
+    $('.primary', sheet).textContent = mine.length ? `Сохранить (${mine.length})` : S.me.teams ? 'Цвета из топ-3' : 'Обычные синие цвета';
+  };
+  show();
+  $('.crest', sheet).onclick = (e) => {
+    const k = e.target.closest('button')?.dataset.crest;
+    if (k) { mine = mine.includes(k) ? mine.filter((x) => x !== k) : [...mine, k]; show(); }
   };
 }
 // при первом заходе предлагаем сами, один раз. Потом выбор лежит в кабинете
@@ -302,6 +320,7 @@ app.addEventListener('click', async (e) => {
   else if ('topup' in b.dataset) topupSheet();
   else if ('profile' in b.dataset) profileSheet();
   else if ('teams' in b.dataset) teamsSheet();
+  else if ('look' in b.dataset) lookSheet();
   else if ('calm' in b.dataset) { toggle(); render(); }
   else if ('out' in b.dataset) { S = null; ui.tab = 'games'; await api.logout().catch(() => {}); auth = 'login'; renderAuth(); }
 });

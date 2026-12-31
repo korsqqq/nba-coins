@@ -54,15 +54,18 @@ export function choose(teams, last, rnd = Math.random) {
 }
 
 // ---------- на странице ----------
-const KEY = 'nba-fan'; // {teams, last, off, skip}: чтобы цвета были сразу, до ответа базы. skip: кому выбор уже предлагали. off только для этого устройства
+const KEY = 'nba-fan'; // {teams, last, off, skip, looks}. teams: чтобы цвета были сразу, до ответа базы. skip: кому выбор уже предлагали.
+// off и looks (свой дизайн: номер игрока -> команды) только для этого устройства
 let mem = {};
 try { mem = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* останутся значения по умолчанию */ }
 const save = (o) => { mem = { ...mem, ...o }; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* только до закрытия страницы */ } };
-export const fan = { off: () => Boolean(mem.off), skipped: (id) => mem.skip === id, skip: (id) => save({ skip: id }), teams: () => mem.teams ?? null };
+export const fan = { off: () => Boolean(mem.off), skipped: (id) => mem.skip === id, skip: (id) => save({ skip: id }), teams: () => mem.teams ?? null, look: (id) => mem.looks?.[id] ?? null };
 let base = null, shown = null, current = null;
-export function dress(teams) {
+// свой дизайн важнее топ-3
+export function dress(top, id) {
+  const teams = fan.look(id) ?? top ?? null;
   const root = document.documentElement, box = document.querySelector('#fan');
-  if (teams && String(teams) !== String(mem.teams)) save({ teams });
+  if (String(teams) !== String(mem.teams ?? null)) save({ teams });
   if (!teams?.includes(current)) { current = teams ? choose(teams, mem.last) : null; if (current) save({ last: current }); }
   const team = mem.off ? null : current;
   root.classList.toggle('calm', Boolean(mem.off));
@@ -76,4 +79,10 @@ export function dress(teams) {
   box.innerHTML = team ? ['left', 'right'].map((s) => `<img class="${s}" src="${emblem(team, true)}" alt="" decoding="async">`).join('') : '';
 }
 export function toggle() { save({ off: !mem.off }); dress(mem.teams); }
-export function undress() { save({ teams: null }); dress(null); }
+export function undress() { dress(null); }
+// пустой список: снова цвета топ-3
+export function setLook(id, teams) {
+  const looks = { ...mem.looks }; delete looks[id];
+  if (teams.length) looks[id] = teams;
+  save({ looks, off: false });
+}

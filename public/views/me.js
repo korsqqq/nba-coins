@@ -27,6 +27,11 @@ function fans(S) {
   return `<h2>Любимые команды</h2><section class="card solo">${mine.length ? `<div class="trio">${mine.map((t) => crest(t, 64)).join('')}</div>` : '<p>Выбери три команды, и сайт будет в их цветах.</p>'}<button class="chip more" data-teams>${mine.length ? 'Изменить выбор' : 'Выбрать топ-3'}</button></section>
     ${votes(S).length ? `<section class="card poll">${votesChart(S)}</section>` : ''}`;
 }
+// чьи цвета выбраны вручную
+function look(S) {
+  const list = (fan.look(S.me.id) ?? []).filter((t) => TEAMS[t]);
+  return list.length ? `<small>${list.length === 1 ? 'Дизайн' : 'Случайно из'}: ${list.map((t) => TEAMS[t][0]).join(', ')}</small>` : '';
+}
 function rules(S) {
   const q = quota(S);
   return S.me.limits ? `<p class="note">Твои правила: ${rulesText(S.me.limits)}.${q ? ` Осталось сейчас: ${q.left}.` : ''}</p>` : '';
@@ -36,7 +41,7 @@ export function meView(S, ui) {
   const list = ui.mine === 'done' ? done : open;
   const sum = (f) => open.reduce((s, b) => s + f(b), 0);
   const tiles = [['На балансе', euro(S.me.balance)], ['В игре', euro(sum((b) => b.stake * 100))], ['Выплата до', euro(sum((b) => b.stake * b.odds))]];
-  return `<section><div class="profile">${avatar(S, S.me, 96)}<h1>${esc(S.me.name)}${S.me.name !== S.me.login ? `<small>вход: ${esc(S.me.login)}</small>` : ''}</h1><div class="acts"><button class="primary" data-profile>Ник и фото</button><button class="chip" data-out>Выйти</button></div><button class="chip" data-calm>${fan.off() ? 'Включить' : 'Выключить'} анимированный дизайн</button></div>
+  return `<section><div class="profile">${avatar(S, S.me, 96)}<h1>${esc(S.me.name)}${S.me.name !== S.me.login ? `<small>вход: ${esc(S.me.login)}</small>` : ''}</h1><div class="acts"><button class="primary" data-profile>Ник и фото</button><button class="chip" data-out>Выйти</button></div><button class="chip" data-calm>${fan.off() ? 'Включить' : 'Выключить'} анимированный дизайн</button><button class="chip" data-look>Выбери свой дизайн</button>${look(S)}</div>
     <div class="tiles">${tiles.map(([k, v]) => `<div><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div>${rules(S)}</section>
     <div class="segment" role="group" aria-label="Какие ставки показать">${[['open', `Активные (${open.length})`], ['done', `История (${done.length})`]].map(([k, n]) => `<button data-set="mine:${k}" aria-pressed="${ui.mine === k}">${n}</button>`).join('')}</div>
     ${list.length ? `<ul class="card list">${list.map((b) => betRow(S, b, actions(b))).join('')}</ul>` : `<p class="empty">${ui.mine === 'done' ? 'Рассчитанных ставок пока нет.' : 'Активных ставок нет. Выбери коэффициент на вкладке «Матчи».'}</p>`}

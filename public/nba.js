@@ -2,17 +2,18 @@
 // На ставки и деньги эти данные не влияют, всё важное проверяет база.
 import { parseMatch } from './live.js';
 import { parseLog } from './props.js';
+import { tr } from './i18n.js';
 const HOST = 'https://site.api.espn.com/apis/', WEB = 'https://site.web.api.espn.com/apis/';
 const IDS = { ATL: 1, BOS: 2, BKN: 17, CHA: 30, CHI: 4, CLE: 5, DAL: 6, DEN: 7, DET: 8, GS: 9, HOU: 10, IND: 11, LAC: 12, LAL: 13, MEM: 29, MIA: 14,
   MIL: 15, MIN: 16, NO: 3, NY: 18, OKC: 25, ORL: 19, PHI: 20, PHX: 21, POR: 22, SAC: 23, SA: 24, TOR: 28, UTAH: 26, WSH: 27 };
 export const teamId = (abbr) => (IDS[abbr] ? String(IDS[abbr]) : null);
 
-const STATUS = { Out: 'Не играет', 'Day-To-Day': 'Под вопросом', Doubtful: 'Скорее не сыграет', Questionable: 'Под вопросом', Probable: 'Скорее сыграет', Suspension: 'Дисквалификация' };
-const PART = { Achilles: 'Ахилл', Foot: 'Стопа', Calf: 'Икра', Ankle: 'Голеностоп', Toe: 'Палец ноги', Knee: 'Колено', Teeth: 'Зубы', Hamstring: 'Задняя мышца бедра', Groin: 'Пах',
-  Concussion: 'Сотрясение', Hip: 'Тазобедренный сустав', Hand: 'Кисть', Back: 'Спина', Heel: 'Пятка', Shoulder: 'Плечо', Finger: 'Палец руки', Thumb: 'Большой палец руки', Illness: 'Болезнь',
-  Quadriceps: 'Квадрицепс', Wrist: 'Запястье', Personal: 'Личные причины', Leg: 'Нога', 'Lower Leg': 'Голень', Pectoral: 'Грудная мышца', Nose: 'Нос', Oblique: 'Косая мышца живота',
-  Elbow: 'Локоть', Neck: 'Шея', Head: 'Голова', Eye: 'Глаз', Face: 'Лицо', Rib: 'Рёбра', Ribs: 'Рёбра', Abdomen: 'Живот', Thigh: 'Бедро', Shin: 'Голень', Forearm: 'Предплечье', Arm: 'Рука', Rest: 'Отдых',
-  Suspension: 'Дисквалификация', Conditioning: 'Набирает форму', Adductor: 'Приводящая мышца' };
+const STATUS = { Out: tr('Не играет'), 'Day-To-Day': tr('Под вопросом'), Doubtful: tr('Скорее не сыграет'), Questionable: tr('Под вопросом'), Probable: tr('Скорее сыграет'), Suspension: tr('Дисквалификация') };
+const PART = { Achilles: tr('Ахилл'), Foot: tr('Стопа'), Calf: tr('Икра'), Ankle: tr('Голеностоп'), Toe: tr('Палец ноги'), Knee: tr('Колено'), Teeth: tr('Зубы'), Hamstring: tr('Задняя мышца бедра'), Groin: tr('Пах'),
+  Concussion: tr('Сотрясение'), Hip: tr('Тазобедренный сустав'), Hand: tr('Кисть'), Back: tr('Спина'), Heel: tr('Пятка'), Shoulder: tr('Плечо'), Finger: tr('Палец руки'), Thumb: tr('Большой палец руки'), Illness: tr('Болезнь'),
+  Quadriceps: tr('Квадрицепс'), Wrist: tr('Запястье'), Personal: tr('Личные причины'), Leg: tr('Нога'), 'Lower Leg': tr('Голень'), Pectoral: tr('Грудная мышца'), Nose: tr('Нос'), Oblique: tr('Косая мышца живота'),
+  Elbow: tr('Локоть'), Neck: tr('Шея'), Head: tr('Голова'), Eye: tr('Глаз'), Face: tr('Лицо'), Rib: tr('Рёбра'), Ribs: tr('Рёбра'), Abdomen: tr('Живот'), Thigh: tr('Бедро'), Shin: tr('Голень'), Forearm: tr('Предплечье'), Arm: tr('Рука'), Rest: tr('Отдых'),
+  Suspension: tr('Дисквалификация'), Conditioning: tr('Набирает форму'), Adductor: tr('Приводящая мышца') };
 
 export function parseStandings(j) {
   const west = (c) => /west/i.test(c.name);
@@ -31,7 +32,7 @@ export function parseInjuries(j) {
     list: (j.injuries ?? []).flatMap((x) => (x.injuries ? x.injuries : x)).filter((x) => x.athlete).map((x) => {
       const d = x.details ?? {}, back = d.returnDate ? new Date(`${d.returnDate}T12:00:00`).getTime() : null;
       return { id: x.athlete.headshot?.href?.match(/(\d+)\.png/)?.[1] ?? x.athlete.links?.[0]?.href?.match(/\/id\/(\d+)/)?.[1] ?? null, player: x.athlete.displayName, status: STATUS[x.status] ?? x.status, out: x.status === 'Out' || x.status === 'Suspension', season: d.fantasyStatus?.description === 'OFS',
-        part: d.type ? (PART[d.type] ?? d.type) + ({ Left: ' слева', Right: ' справа' }[d.side] ?? '') : null, back, updated: Date.parse(x.date) };
+        part: d.type ? (PART[d.type] ?? d.type) + ({ Left: ` ${tr('слева')}`, Right: ` ${tr('справа')}` }[d.side] ?? '') : null, back, updated: Date.parse(x.date) };
     }).sort((a, b) => b.out - a.out || b.updated - a.updated),
   };
 }
@@ -62,13 +63,13 @@ export function parseResults(j) {
   });
 }
 
-const POS = { G: 'Защитник', F: 'Форвард', C: 'Центровой' };
-const COUNTRY = { USA: 'США', Canada: 'Канада', France: 'Франция', Germany: 'Германия', Spain: 'Испания', Serbia: 'Сербия', Slovenia: 'Словения', Croatia: 'Хорватия', Greece: 'Греция', Turkey: 'Турция', Türkiye: 'Турция', Turkiye: 'Турция',
-  Lithuania: 'Литва', Latvia: 'Латвия', Estonia: 'Эстония', Ukraine: 'Украина', Russia: 'Россия', Georgia: 'Грузия', Israel: 'Израиль', Italy: 'Италия', Poland: 'Польша', Portugal: 'Португалия', Switzerland: 'Швейцария', Austria: 'Австрия',
-  Belgium: 'Бельгия', Netherlands: 'Нидерланды', England: 'Англия', 'United Kingdom': 'Великобритания', Sweden: 'Швеция', Finland: 'Финляндия', Denmark: 'Дания', Montenegro: 'Черногория', 'Bosnia and Herzegovina': 'Босния и Герцеговина', 'Bosnia & Herzegovina': 'Босния и Герцеговина',
-  'Czech Republic': 'Чехия', Australia: 'Австралия', 'New Zealand': 'Новая Зеландия', Japan: 'Япония', China: 'Китай', 'South Korea': 'Южная Корея', Lebanon: 'Ливан', Brazil: 'Бразилия', Argentina: 'Аргентина', Mexico: 'Мексика', Bahamas: 'Багамы', 'The Bahamas': 'Багамы',
-  'Dominican Republic': 'Доминикана', 'Puerto Rico': 'Пуэрто-Рико', Jamaica: 'Ямайка', Nicaragua: 'Никарагуа', Haiti: 'Гаити', Nigeria: 'Нигерия', Cameroon: 'Камерун', Senegal: 'Сенегал', Mali: 'Мали', Sudan: 'Судан', 'South Sudan': 'Южный Судан', Egypt: 'Египет', Angola: 'Ангола',
-  Congo: 'Конго', 'DR Congo': 'ДР Конго', 'Democratic Republic of the Congo': 'ДР Конго', 'Democratic Republic of Congo': 'ДР Конго', Gabon: 'Габон', Guinea: 'Гвинея', Ghana: 'Гана', Kenya: 'Кения', Tanzania: 'Танзания' };
+const POS = { G: tr('Защитник'), F: tr('Форвард'), C: tr('Центровой') };
+const COUNTRY = { USA: tr('США'), Canada: tr('Канада'), France: tr('Франция'), Germany: tr('Германия'), Spain: tr('Испания'), Serbia: tr('Сербия'), Slovenia: tr('Словения'), Croatia: tr('Хорватия'), Greece: tr('Греция'), Turkey: tr('Турция'), Türkiye: tr('Турция'), Turkiye: tr('Турция'),
+  Lithuania: tr('Литва'), Latvia: tr('Латвия'), Estonia: tr('Эстония'), Ukraine: tr('Украина'), Russia: tr('Россия'), Georgia: tr('Грузия'), Israel: tr('Израиль'), Italy: tr('Италия'), Poland: tr('Польша'), Portugal: tr('Португалия'), Switzerland: tr('Швейцария'), Austria: tr('Австрия'),
+  Belgium: tr('Бельгия'), Netherlands: tr('Нидерланды'), England: tr('Англия'), 'United Kingdom': tr('Великобритания'), Sweden: tr('Швеция'), Finland: tr('Финляндия'), Denmark: tr('Дания'), Montenegro: tr('Черногория'), 'Bosnia and Herzegovina': tr('Босния и Герцеговина'), 'Bosnia & Herzegovina': tr('Босния и Герцеговина'),
+  'Czech Republic': tr('Чехия'), Australia: tr('Австралия'), 'New Zealand': tr('Новая Зеландия'), Japan: tr('Япония'), China: tr('Китай'), 'South Korea': tr('Южная Корея'), Lebanon: tr('Ливан'), Brazil: tr('Бразилия'), Argentina: tr('Аргентина'), Mexico: tr('Мексика'), Bahamas: tr('Багамы'), 'The Bahamas': tr('Багамы'),
+  'Dominican Republic': tr('Доминикана'), 'Puerto Rico': tr('Пуэрто-Рико'), Jamaica: tr('Ямайка'), Nicaragua: tr('Никарагуа'), Haiti: tr('Гаити'), Nigeria: tr('Нигерия'), Cameroon: tr('Камерун'), Senegal: tr('Сенегал'), Mali: tr('Мали'), Sudan: tr('Судан'), 'South Sudan': tr('Южный Судан'), Egypt: tr('Египет'), Angola: tr('Ангола'),
+  Congo: tr('Конго'), 'DR Congo': tr('ДР Конго'), 'Democratic Republic of the Congo': tr('ДР Конго'), 'Democratic Republic of Congo': tr('ДР Конго'), Gabon: tr('Габон'), Guinea: tr('Гвинея'), Ghana: tr('Гана'), Kenya: tr('Кения'), Tanzania: tr('Танзания') };
 // уменьшенное фото: полный файл в десятки раз тяжелее
 export const photo = (id, w = 120) => `https://a.espncdn.com/combiner/i?img=/i/headshots/nba/players/full/${id}.png&w=${w}&h=${Math.round(w * 0.73)}`;
 
@@ -83,7 +84,7 @@ export function parseRoster(j) {
     })).sort((a, b) => 'GFC'.indexOf(a.pos) - 'GFC'.indexOf(b.pos) || a.name.localeCompare(b.name)),
   };
 }
-const SPLIT = { 'Regular Season': 'Сезон', Postseason: 'Плей-офф', Playoffs: 'Плей-офф', Career: 'Карьера' };
+const SPLIT = { 'Regular Season': tr('Сезон'), Postseason: tr('Плей-офф'), Playoffs: tr('Плей-офф'), Career: tr('Карьера') };
 export function parsePlayer(j) {
   const st = j.statistics, pick = (names, row) => Object.fromEntries(names.map((n, i) => [n, row[i]]));
   const log = j.gameLog?.statistics?.[0];
@@ -102,7 +103,7 @@ const cache = new Map();
 function get(path, parse, minutes, host = HOST) {
   const old = cache.get(path);
   if (old && Date.now() - old.at < minutes * 60e3) return old.data;
-  const data = fetch(host + path, { signal: AbortSignal.timeout(15e3) }).then((r) => { if (!r.ok) throw new Error(`ESPN ответил ${r.status}`); return r.json(); }).then(parse);
+  const data = fetch(host + path, { signal: AbortSignal.timeout(15e3) }).then((r) => { if (!r.ok) throw new Error(tr`ESPN ответил ${r.status}`); return r.json(); }).then(parse);
   cache.set(path, { at: Date.now(), data });
   data.catch(() => cache.delete(path)); // ошибку не запоминаем
   return data;

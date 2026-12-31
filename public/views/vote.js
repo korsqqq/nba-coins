@@ -3,6 +3,7 @@ import { esc, avatar, plural, date, until } from '../format.js';
 import { TEAMS } from '../teams.js';
 import { crest, votesBanner } from './fans.js';
 import { face } from './players.js';
+import { tr, locale } from '../i18n.js';
 
 export const EAST = 'ATL BOS BKN CHA CHI CLE DET IND MIA MIL NY ORL PHI TOR WSH'.split(' ');
 export const conf = (side) => Object.keys(TEAMS).filter((t) => !side || EAST.includes(t) === (side === 'e'));
@@ -10,14 +11,14 @@ const team = (key, label, pts, side) => ({ key, label, pts, side, kind: 'team', 
 const player = (key, label, pts, extra) => ({ key, label, pts, kind: 'player', n: 1, ...extra });
 // pts: очки за каждое попадание
 export const SEASON = [
-  ['Кто выйдет в плей-офф', [['e', 'Восток'], ['w', 'Запад']].map(([s, l]) => ({ ...team(`po_${s}`, l, 1, s), n: 8 }))],
-  ['Кто победит', [team('champ', 'Чемпион НБА', 5), team('fin_e', 'Чемпион Востока', 3, 'e'), team('fin_w', 'Чемпион Запада', 3, 'w'), team('best', 'Первое место в регулярке', 2)]],
-  ['Награды', [player('mvp', 'MVP сезона', 3), player('dpoy', 'Лучший защитник', 3), player('roy', 'Новичок года', 3, { rookie: true }), player('mip', 'Самый прогрессирующий', 3), player('smoy', 'Шестой игрок', 3), player('fmvp', 'MVP финала', 3)]],
-  ['Лидеры сезона', [player('pts', 'Больше всех очков', 2), player('reb', 'Больше всех подборов', 2), player('ast', 'Больше всех передач', 2)]],
+  [tr('Кто выйдет в плей-офф'), [['e', tr('Восток')], ['w', tr('Запад')]].map(([s, l]) => ({ ...team(`po_${s}`, l, 1, s), n: 8 }))],
+  [tr('Кто победит'), [team('champ', tr('Чемпион НБА'), 5), team('fin_e', tr('Чемпион Востока'), 3, 'e'), team('fin_w', tr('Чемпион Запада'), 3, 'w'), team('best', tr('Первое место в регулярке'), 2)]],
+  [tr('Награды'), [player('mvp', tr('MVP сезона'), 3), player('dpoy', tr('Лучший защитник'), 3), player('roy', tr('Новичок года'), 3, { rookie: true }), player('mip', tr('Самый прогрессирующий'), 3), player('smoy', tr('Шестой игрок'), 3), player('fmvp', tr('MVP финала'), 3)]],
+  [tr('Лидеры сезона'), [player('pts', tr('Больше всех очков'), 2), player('reb', tr('Больше всех подборов'), 2), player('ast', tr('Больше всех передач'), 2)]],
 ];
-const POSITION = [['pg', 'Разыгрывающий', 'GFC'], ['sg', 'Атакующий защитник', 'GFC'], ['sf', 'Лёгкий форвард', 'FGC'], ['pf', 'Тяжёлый форвард', 'FCG'], ['c', 'Центровой', 'CFG']];
+const POSITION = [['pg', tr('Разыгрывающий'), 'GFC'], ['sg', tr('Атакующий защитник'), 'GFC'], ['sf', tr('Лёгкий форвард'), 'FGC'], ['pf', tr('Тяжёлый форвард'), 'FCG'], ['c', tr('Центровой'), 'CFG']];
 // order: каких игроков показывать первыми. Остальные тоже доступны: у ESPN позиции примерные
-export const BEST = [['e', 'Восток'], ['w', 'Запад']].map(([s, name]) => [name, POSITION.map(([k, label, order]) => player(`as_${s}_${k}`, label, 0, { side: s, order }))]);
+export const BEST = [['e', tr('Восток')], ['w', tr('Запад')]].map(([s, name]) => [name, POSITION.map(([k, label, order]) => player(`as_${s}_${k}`, label, 0, { side: s, order }))]);
 export const question = (key) => [...SEASON, ...BEST].flatMap(([, list]) => list).find((q) => q.key === key);
 
 const id = (x) => x.id ?? x, name = (x) => x.name ?? TEAMS[x]?.[0] ?? x;
@@ -52,35 +53,35 @@ export const closed = (S, q) => !q.key.startsWith('as_') && S.now >= S.votes.unt
 function detail(S, q) {
   const { total, list } = tally(S, q.key), result = S.votes.results[q.key], right = result?.map(id) ?? [];
   const nobody = q.n > 1 && total ? conf(q.side).filter((t) => !list.some((c) => c.x === t)) : [];
-  return `<div class="answers">${result ? `<p class="fact"><b>Итог:</b> ${result.map((x) => esc(name(x))).join(', ')}</p>` : ''}
-    ${total ? `<ul class="votes">${list.map(({ x, who }) => `<li>${pic(x, 36)}<div><p><b>${esc(name(x))}${right.includes(id(x)) ? ' <span class="good">✓<span class="sr"> верно</span></span>' : ''}</b><b class="num">${who.length}<span class="sr"> ${plural(who.length, 'голос', 'голоса', 'голосов')}</span></b></p>
+  return `<div class="answers">${result ? `<p class="fact"><b>${tr('Итог:')}</b> ${result.map((x) => esc(name(x))).join(', ')}</p>` : ''}
+    ${total ? `<ul class="votes">${list.map(({ x, who }) => `<li>${pic(x, 36)}<div><p><b>${esc(name(x))}${right.includes(id(x)) ? ` <span class="good">✓<span class="sr"> ${tr('верно')}</span></span>` : ''}</b><b class="num">${who.length}<span class="sr"> ${plural(who.length, tr('голос'), tr('голоса'), tr('голосов'))}</span></b></p>
       <i class="track" aria-hidden="true"><i style="width:${(who.length / total) * 100}%"></i></i>
-      <span class="voters">${who.map((u) => `<span>${avatar(S, u, 20)}${esc(u.name)}</span>`).join('')}</span></div></li>`).join('')}</ul>` : '<p class="note">Пока никто не выбрал.</p>'}
-    ${nobody.length ? `<p class="note">Не выйдут, по мнению всех: ${nobody.map((t) => TEAMS[t][0]).join(', ')}.</p>` : ''}
-    ${S.me.admin && q.pts ? `<button class="link" data-result="${q.key}">${result ? 'Изменить итог' : 'Внести итог'}</button>` : ''}</div>`;
+      <span class="voters">${who.map((u) => `<span>${avatar(S, u, 20)}${esc(u.name)}</span>`).join('')}</span></div></li>`).join('')}</ul>` : `<p class="note">${tr('Пока никто не выбрал.')}</p>`}
+    ${nobody.length ? `<p class="note">${tr`Не выйдут, по мнению всех: ${nobody.map((t) => TEAMS[t][0]).join(', ')}.`}</p>` : ''}
+    ${S.me.admin && q.pts ? `<button class="link" data-result="${q.key}">${result ? tr('Изменить итог') : tr('Внести итог')}</button>` : ''}</div>`;
 }
 function row(S, ui, q) {
   const my = mine(S, q.key), on = ui.open.has(`v:${q.key}`), many = q.n > 1;
   return `<div class="fold ask"><div><button data-fold="v:${q.key}" aria-expanded="${on}">${many ? '' : `<span class="slot">${my.length ? pic(my[0], 40) : '<i aria-hidden="true">?</i>'}</span>`}
-      <span class="who"><b>${q.label}</b>${many && my.length ? `<span class="minis">${my.map((t) => crest(t, 24)).join('')}</span>` : `<small>${my.length ? esc(name(my[0])) : many ? '8 команд, пока не выбраны' : 'Ещё не выбрано'}</small>`}</span><i class="arrow" aria-hidden="true">›</i></button>
-      ${closed(S, q) ? '' : `<button class="chip${my.length ? '' : ' todo'}" data-vote="${q.key}" aria-label="${my.length ? 'Изменить' : 'Выбрать'}: ${q.label}">${my.length ? 'Изменить' : 'Выбрать'}</button>`}</div>
+      <span class="who"><b>${q.label}</b>${many && my.length ? `<span class="minis">${my.map((t) => crest(t, 24)).join('')}</span>` : `<small>${my.length ? esc(name(my[0])) : many ? tr('8 команд, пока не выбраны') : tr('Ещё не выбрано')}</small>`}</span><i class="arrow" aria-hidden="true">›</i></button>
+      ${closed(S, q) ? '' : `<button class="chip${my.length ? '' : ' todo'}" data-vote="${q.key}" aria-label="${my.length ? tr('Изменить') : tr('Выбрать')}: ${q.label}">${my.length ? tr('Изменить') : tr('Выбрать')}</button>`}</div>
     ${on ? detail(S, q) : ''}</div>`;
 }
 const group = (S, ui, title, list) => `<h2>${title}</h2><section class="card folds">${list.map((q) => row(S, ui, q)).join('')}</section>`;
-const count = (S, groups) => { const all = groups.flatMap(([, l]) => l); return `${all.filter((q) => mine(S, q.key).length).length} из ${all.length}`; };
+const count = (S, groups) => { const all = groups.flatMap(([, l]) => l); return tr`${all.filter((q) => mine(S, q.key).length).length} из ${all.length}`; };
 
 function status(S) {
   const { rounds } = S.votes, now = rounds.find((r) => r.opens <= S.now && S.now < r.closes), next = rounds.find((r) => r.opens > S.now);
-  const later = next ? ` Следующий тур: ${date(next.opens)} – ${date(next.closes)}.` : '';
-  return now ? `<b>Тур ${now.n} из ${rounds.length}.</b> Выбрано ${count(S, SEASON)}. Менять можно до ${until(now.closes)}, потом выбор зафиксируется.${now.n > 1 ? ' Прошлый выбор уже стоит, меняй только то, в чём передумал.' : ''}${later}`
-    : `<b>Прогнозы зафиксированы.</b>${later || ' Все туры прошли.'}`;
+  const later = next ? ` ${tr`Следующий тур: ${date(next.opens)} – ${date(next.closes)}.`}` : '';
+  return now ? `<b>${tr`Тур ${now.n} из ${rounds.length}.`}</b> ${tr`Выбрано ${count(S, SEASON)}. Менять можно до ${until(now.closes)}, потом выбор зафиксируется.${now.n > 1 ? ` ${tr('Прошлый выбор уже стоит, меняй только то, в чём передумал.')}` : ''}${later}`}`
+    : `<b>${tr('Прогнозы зафиксированы.')}</b>${later || ` ${tr('Все туры прошли.')}`}`;
 }
 function season(S, ui) {
   const points = board(S), rounds = started(S);
   return `<p class="note lead">${status(S)}</p>
-    ${points.length ? `<h2>Очки</h2><ul class="card list">${points.map(({ u, points: p, by }) => `<li><div class="player">${avatar(S, u, 32)}<div><b>${esc(u.name)}</b><span>${by.map((x, i) => `тур ${rounds[i].n}: ${x}`).join(' · ')}</span></div></div><b class="num">${p}</b></li>`).join('')}</ul>` : ''}
+    ${points.length ? `<h2>${tr('Очки')}</h2><ul class="card list">${points.map(({ u, points: p, by }) => `<li><div class="player">${avatar(S, u, 32)}<div><b>${esc(u.name)}</b><span>${by.map((x, i) => tr`тур ${rounds[i].n}: ${x}`).join(' · ')}</span></div></div><b class="num">${p}</b></li>`).join('')}</ul>` : ''}
     ${SEASON.map(([t, list]) => group(S, ui, t, list)).join('')}
-    <p class="note">Без денег, за верный прогноз очки: чемпион 5, награда или чемпион конференции 3, первое место или лидер сезона 2, команда в плей-офф 1. Чем раньше угадал, тем дороже: ${S.votes.rounds.map((r) => `тур ${r.n} ×${weight(S, r)}`).join(', ')}.</p>`;
+    <p class="note">${tr`Без денег, за верный прогноз очки: чемпион 5, награда или чемпион конференции 3, первое место или лидер сезона 2, команда в плей-офф 1. Чем раньше угадал, тем дороже: ${S.votes.rounds.map((r) => tr`тур ${r.n} ×${weight(S, r)}`).join(', ')}.`}</p>`;
 }
 
 // ---------- динамика: как мнения менялись от тура к туру ----------
@@ -102,14 +103,14 @@ export function facts(S) {
   };
   if (rows.length < 2) return [];
   return [
-    ...top('Флюгер', (x) => x.moves, (x) => `${x.moves} ${plural(x.moves, 'раз передумал', 'раза передумал', 'раз передумал')}`),
-    ...(rounds.length > 1 ? top('Верен себе', (x) => -x.moves, (x) => (x.moves ? `Менял реже всех: ${x.moves}` : 'Ни разу не передумал'), () => true) : []),
-    ...top('Идёт против всех', (x) => x.alone, (x) => `${x.alone} ${plural(x.alone, 'выбор', 'выбора', 'выборов')}, как ни у кого`),
-    ...top('Как большинство', (x) => (x.total ? x.crowd / x.total : 0), (x) => `Совпал с большинством в ${Math.round((x.crowd / x.total) * 100)}%`),
+    ...top(tr('Флюгер'), (x) => x.moves, (x) => `${x.moves} ${plural(x.moves, tr('раз передумал'), tr('раза передумал'), tr('раз передумал'))}`),
+    ...(rounds.length > 1 ? top(tr('Верен себе'), (x) => -x.moves, (x) => (x.moves ? tr`Менял реже всех: ${x.moves}` : tr('Ни разу не передумал')), () => true) : []),
+    ...top(tr('Идёт против всех'), (x) => x.alone, (x) => tr`${x.alone} ${plural(x.alone, tr('выбор'), tr('выбора'), tr('выборов'))}, как ни у кого`),
+    ...top(tr('Как большинство'), (x) => (x.total ? x.crowd / x.total : 0), (x) => tr`Совпал с большинством в ${Math.round((x.crowd / x.total) * 100)}%`),
   ];
 }
 const cols = (S) => `style="--n:${S.votes.rounds.length}"`;
-const headRow = (S) => `<div class="grid-row top" role="row"><span role="columnheader">${'Кто'}</span>${S.votes.rounds.map((r) => `<span role="columnheader">Тур ${r.n}<small>${new Date(r.closes).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}</small></span>`).join('')}</div>`;
+const headRow = (S) => `<div class="grid-row top" role="row"><span role="columnheader">${tr('Кто')}</span>${S.votes.rounds.map((r) => `<span role="columnheader">${tr`Тур ${r.n}`}<small>${new Date(r.closes).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })}</small></span>`).join('')}</div>`;
 const empty = '<span role="cell" class="void">·</span>';
 // строка: игрок, столбец: тур. Кольцом отмечен новый выбор
 function people(S, q) {
@@ -118,14 +119,14 @@ function people(S, q) {
     const now = r.opens <= S.now ? at(S, q.key, u.id, r.n) : null, was = i ? at(S, q.key, u.id, S.votes.rounds[i - 1].n) : null;
     if (!now) return empty;
     const moved = was && !same(was, now);
-    return `<span role="cell"${moved ? ' class="moved"' : ''}>${pic(now[0], 32)}<small>${esc(now[0].id ? now[0].name.split(' ').slice(1).join(' ') || now[0].name : name(now[0]))}</small>${moved ? '<span class="sr">новый выбор</span>' : ''}</span>`;
+    return `<span role="cell"${moved ? ' class="moved"' : ''}>${pic(now[0], 32)}<small>${esc(now[0].id ? now[0].name.split(' ').slice(1).join(' ') || now[0].name : name(now[0]))}</small>${moved ? `<span class="sr">${tr('новый выбор')}</span>` : ''}</span>`;
   }).join('')}</div>`).join('')}</div>`;
 }
 // плей-офф: строка: команда, число: сколько человек в неё верят
 function belief(S, q) {
   const n = (t, r) => S.users.filter((u) => at(S, q.key, u.id, r.n)?.includes(t)).length, all = (r) => S.users.filter((u) => at(S, q.key, u.id, r.n)).length;
   const last = started(S).at(-1), teams = conf(q.side).filter((t) => started(S).some((r) => n(t, r))).sort((a, b) => n(b, last) - n(a, last) || name(a).localeCompare(name(b)));
-  return `<div class="path" role="table" aria-label="Плей-офф, ${q.label}: сколько человек верят в команду" ${cols(S)}>${headRow(S).replace('Кто', 'Команда')}${teams.map((t) => `<div class="grid-row" role="row"><span role="rowheader" class="one">${crest(t, 24)}<b>${name(t)}</b></span>${S.votes.rounds.map((r, i) => {
+  return `<div class="path" role="table" aria-label="${tr`Плей-офф, ${q.label}: сколько человек верят в команду`}" ${cols(S)}>${headRow(S).replace(tr('Кто'), tr('Команда'))}${teams.map((t) => `<div class="grid-row" role="row"><span role="rowheader" class="one">${crest(t, 24)}<b>${name(t)}</b></span>${S.votes.rounds.map((r, i) => {
     if (r.opens > S.now || !all(r)) return empty;
     const c = n(t, r), d = i && all(S.votes.rounds[i - 1]) ? c - n(t, S.votes.rounds[i - 1]) : 0;
     return `<span role="cell"><b class="num">${c}${d ? ` <em class="${d > 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</em>` : ''}</b><i class="track" aria-hidden="true"><i style="width:${(c / all(r)) * 100}%"></i></i></span>`;
@@ -133,19 +134,19 @@ function belief(S, q) {
 }
 function path(S, ui) {
   const list = facts(S), any = ALL.filter((q) => S.votes.log[q.key]);
-  return `<ol class="steps" ${cols(S)}>${S.votes.rounds.map((r) => { const state = r.opens > S.now ? 'wait' : S.now < r.closes ? 'now' : 'done'; return `<li class="${state}"><i aria-hidden="true">${state === 'done' ? '✓' : r.n}</i><b>${{ wait: `с ${date(r.opens)}`, now: 'Открыт', done: 'Закрыт' }[state]}</b><small>до ${date(r.closes)}</small></li>`; }).join('')}</ol>
+  return `<ol class="steps" ${cols(S)}>${S.votes.rounds.map((r) => { const state = r.opens > S.now ? 'wait' : S.now < r.closes ? 'now' : 'done'; return `<li class="${state}"><i aria-hidden="true">${state === 'done' ? '✓' : r.n}</i><b>${{ wait: tr`с ${date(r.opens)}`, now: tr('Открыт'), done: tr('Закрыт') }[state]}</b><small>${tr`до ${date(r.closes)}`}</small></li>`; }).join('')}</ol>
     ${list.length ? `<div class="facts">${list.map((f) => `<div class="card"><span class="avatars">${f.who.slice(0, 4).map((u) => avatar(S, u, 40)).join('')}</span><small>${f.title}</small><b>${f.who.map((u) => esc(u.name)).join(', ')}</b><span>${f.text}</span></div>`).join('')}</div>` : ''}
-    ${any.length ? `<h2>Как менялся выбор</h2><section class="card folds">${any.map((q) => { const on = ui.open.has(`h:${q.key}`); return `<div class="fold ask"><div><button data-fold="h:${q.key}" aria-expanded="${on}"><span class="who"><b>${q.n > 1 ? `Плей-офф, ${q.label}` : q.label}</b></span><i class="arrow" aria-hidden="true">›</i></button></div>${on ? (q.n > 1 ? belief(S, q) : people(S, q)) : ''}</div>`; }).join('')}</section>
-      <p class="note">Кольцом отмечен новый выбор. Если в туре ничего не менять, остаётся прошлый.${started(S).length < 2 ? ' Сравнивать будет что со второго тура.' : ''}</p>` : '<p class="empty">Пока никто не сделал прогноз на сезон.</p>'}`;
+    ${any.length ? `<h2>${tr('Как менялся выбор')}</h2><section class="card folds">${any.map((q) => { const on = ui.open.has(`h:${q.key}`); return `<div class="fold ask"><div><button data-fold="h:${q.key}" aria-expanded="${on}"><span class="who"><b>${q.n > 1 ? tr`Плей-офф, ${q.label}` : q.label}</b></span><i class="arrow" aria-hidden="true">›</i></button></div>${on ? (q.n > 1 ? belief(S, q) : people(S, q)) : ''}</div>`; }).join('')}</section>
+      <p class="note">${tr`Кольцом отмечен новый выбор. Если в туре ничего не менять, остаётся прошлый.${started(S).length < 2 ? ` ${tr('Сравнивать будет что со второго тура.')}` : ''}`}</p>` : `<p class="empty">${tr('Пока никто не сделал прогноз на сезон.')}</p>`}`;
 }
 function best(S, ui) {
-  return `<p class="note lead">Выбрано ${count(S, BEST)}. Менять можно в любой момент.</p>${BEST.map(([title, list]) => {
+  return `<p class="note lead">${tr`Выбрано ${count(S, BEST)}. Менять можно в любой момент.`}</p>${BEST.map(([title, list]) => {
     const five = list.map((q) => [q, tally(S, q.key).list[0]]);
-    return `<h2>${title}</h2>${five.some(([, c]) => c) ? `<div class="five" role="group" aria-label="${title}: сборная по голосам">${five.map(([q, c]) => `<div>${c ? face(c.x, 60) : '<i aria-hidden="true">?</i>'}<b>${c ? esc(c.x.name.split(' ').slice(1).join(' ') || c.x.name) : '–'}</b><small>${q.key.slice(5).toUpperCase()}</small></div>`).join('')}</div>` : ''}
+    return `<h2>${title}</h2>${five.some(([, c]) => c) ? `<div class="five" role="group" aria-label="${tr`${title}: сборная по голосам`}">${five.map(([q, c]) => `<div>${c ? face(c.x, 60) : '<i aria-hidden="true">?</i>'}<b>${c ? esc(c.x.name.split(' ').slice(1).join(' ') || c.x.name) : '–'}</b><small>${q.key.slice(5).toUpperCase()}</small></div>`).join('')}</div>` : ''}
       <section class="card folds">${list.map((q) => row(S, ui, q)).join('')}</section>`;
-  }).join('')}<p class="note">Над списком сборная по голосам. Нажми на строку, чтобы увидеть, кто за кого.</p>`;
+  }).join('')}<p class="note">${tr('Над списком сборная по голосам. Нажми на строку, чтобы увидеть, кто за кого.')}</p>`;
 }
-export const voteView = (S, ui) => `${votesBanner(S, ui.open)}<div class="segment" role="group" aria-label="Что показать">${[['season', 'Сезон'], ['path', 'Динамика'], ['best', 'По позициям']].map(([k, n]) => `<button data-set="vote:${k}" aria-pressed="${ui.vote === k}">${n}</button>`).join('')}</div>
+export const voteView = (S, ui) => `${votesBanner(S, ui.open)}<div class="segment" role="group" aria-label="${tr('Что показать')}">${[['season', tr('Сезон')], ['path', tr('Динамика')], ['best', tr('По позициям')]].map(([k, n]) => `<button data-set="vote:${k}" aria-pressed="${ui.vote === k}">${n}</button>`).join('')}</div>
   ${{ best, path }[ui.vote]?.(S, ui) ?? season(S, ui)}`;
 
 // порядок игроков команды в списке выбора

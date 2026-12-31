@@ -1,6 +1,7 @@
 // Единственное место, где сайт общается с Supabase.
 import cfg from './config.js';
 import { collector } from './parts.js';
+import { tr, trServer } from './i18n.js';
 
 const KEY = 'nba-token';
 let memory = null; // запасной вариант, если браузер запретил localStorage
@@ -17,17 +18,17 @@ async function rpc(fn, args) {
       method: 'POST', headers: { 'content-type': 'application/json', apikey: cfg.key },
       body: JSON.stringify(args), signal: AbortSignal.timeout(20000),
     });
-  } catch { throw fail('Нет связи с сервером', 0); }
+  } catch { throw fail(tr('Нет связи с сервером'), 0); }
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401) token.set(null);
-    throw fail(res.status < 500 && json?.message ? json.message : 'Ошибка сервера, попробуй ещё раз', res.status);
+    throw fail(res.status < 500 && json?.message ? trServer(json.message) : tr('Ошибка сервера, попробуй ещё раз'), res.status);
   }
   return json;
 }
 async function enter(fn, args) {
   const r = await rpc(fn, args);
-  if (r.error) throw fail(r.error, 400);
+  if (r.error) throw fail(trServer(r.error), 400);
   if (r.token) token.set(r.token);
   return r;
 }

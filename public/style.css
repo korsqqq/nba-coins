@@ -84,6 +84,9 @@ footer { text-align: center; padding-top: 24px; }
 .segment button { padding: 9px 18px; border-radius: 999px; font-size: 15px; white-space: nowrap; }
 .segment [aria-pressed=true] { background: var(--accent); color: var(--ink); font-weight: 600; }
 .filters { display: flex; flex-wrap: wrap; gap: 0 28px; justify-content: center; }
+.langs button { padding: 9px; font-size: 13.5px; }
+.profile .langs { margin: 4px auto 0; }
+.auth .langs { margin: 28px auto; }
 .filters .segment, .filters ~ .segment { background: none; margin-bottom: 14px; padding: 0; }
 .filters .segment { margin-inline: 0; }
 .filters .segment button, .filters ~ .segment button { padding: 8px 14px; font-size: 14px; color: var(--muted); }

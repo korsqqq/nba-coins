@@ -1,6 +1,7 @@
 // Ставки на игроков: названия, выбор строк, личная статистика. Кэфы и расчёт в базе.
-export const MARKETS = [['pts', 'Очки'], ['reb', 'Подборы'], ['ast', 'Передачи'], ['tpm', 'Трёхочковые'], ['stl', 'Перехваты'], ['blk', 'Блокшоты'],
-  ['pra', 'Очки + подборы + передачи'], ['pr', 'Очки + подборы'], ['pa', 'Очки + передачи'], ['ra', 'Подборы + передачи'], ['dd', 'Дабл-дабл'], ['td', 'Трипл-дабл']];
+import { tr } from './i18n.js';
+export const MARKETS = [['pts', tr('Очки')], ['reb', tr('Подборы')], ['ast', tr('Передачи')], ['tpm', tr('Трёхочковые')], ['stl', tr('Перехваты')], ['blk', tr('Блокшоты')],
+  ['pra', tr('Очки + подборы + передачи')], ['pr', tr('Очки + подборы')], ['pa', tr('Очки + передачи')], ['ra', tr('Подборы + передачи')], ['dd', tr('Дабл-дабл')], ['td', tr('Трипл-дабл')]];
 export const BASIC = 6; // первые шесть основные, дальше комбинации
 // ответ nba_props: lines [[игрок, рынок, сторона, линия, кэф, основная]]
 export function parseProps(r) {
@@ -38,7 +39,7 @@ export function quota(S, except = null, now = Date.now()) {
   const at = S.bets.filter((b) => b.user_id === S.me.id && b.id !== except && b.status !== 'void' && b.placed > now - 864e5).map((b) => b.placed).sort((a, b) => b - a);
   return { day, left: Math.max(0, day - at.length), next: at.length >= day ? at[day - 1] + 864e5 : null };
 }
-export const rulesText = (l) => [l.stake && `ставка ровно ${l.stake} €`, l.single && 'без экспрессов', l.day && `не больше ${l.day} ставок за сутки`].filter(Boolean).join(', ');
+export const rulesText = (l) => [l.stake && tr`ставка ровно ${l.stake} €`, l.single && tr('без экспрессов'), l.day && tr`не больше ${l.day} ставок за сутки`].filter(Boolean).join(', ');
 
 // журнал игр сезона: средние и последние пять матчей по любому показателю
 export function parseLog(j) {

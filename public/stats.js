@@ -1,4 +1,5 @@
 // Вся статистика считается здесь из списка ставок. Суммы в центах.
+import { tr } from './i18n.js';
 const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
 const gain = (b) => b.payout - b.stake * 100;
 
@@ -14,11 +15,11 @@ export function totals(bets) {
   };
 }
 
-const MARKETS = [['ml', 'Победитель'], ['spread', 'Фора'], ['total', 'Тотал'], ['player', 'Игроки'], ['express', 'Экспресс'], ['live', 'Лайв']];
+const MARKETS = [['ml', tr('Победитель')], ['spread', tr('Фора')], ['total', tr('Тотал')], ['player', tr('Игроки')], ['express', tr('Экспресс')], ['live', tr('Лайв')]];
 // тип купона: рынок единственного события или экспресс
 const kind = (b) => (b.live ? 'live' : b.legs.length > 1 ? 'express' : b.legs[0].player_id ? 'player' : b.legs[0].market);
 export const isOpen = (b) => b.status === 'pending' || b.status === 'check';
-const ODDS = [['до 1.50', 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['3.00–9.99', 300, 1000], ['от 10.00', 1000, Infinity]];
+const ODDS = [[tr('до 1.50'), 0, 150], ['1.50–1.99', 150, 200], ['2.00–2.99', 200, 300], ['3.00–9.99', 300, 1000], [tr('от 10.00'), 1000, Infinity]];
 
 // день ставки: местный день матча, у экспресса последнего (как на вкладке «Матчи»)
 const dayOf = (b) => new Date(Math.max(...b.legs.map((l) => l.game.start ?? b.settled))).setHours(0, 0, 0, 0);

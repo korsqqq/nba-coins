@@ -3,6 +3,7 @@ import { esc } from '../format.js';
 import { matchStatus, periodName, TEAM_STATS } from '../live.js';
 import { drawFlow, court } from '../chart.js';
 import { playersUi, playersView, playersList, needLog } from './players.js';
+import { tr } from '../i18n.js';
 
 // Карточка матча: ход игры, статистика, графики. Пока матч идёт и карточка открыта, данные обновляются сами.
 const EVERY = 10e3;
@@ -17,46 +18,46 @@ function head() {
   const team = (t) => `<div class="team">${logo(t, 56)}<span>${esc(t.name)}</span></div>`;
   const parts = Math.max(m.home.parts.length, m.away.parts.length);
   const row = (t) => `<tr><th scope="row">${esc(t.abbr)}</th>${Array.from({ length: parts }, (_, i) => `<td>${t.parts[i] ?? ''}</td>`).join('')}<td>${t.score}</td></tr>`;
-  return `<div class="face">${team(m.home)}<div class="mid"><b class="num">${m.state === 'pre' ? '–' : `${m.home.score}:${m.away.score}`}</b><span>${m.state === 'in' ? '<span class="live">Идёт</span>' : ''}${esc(matchStatus(m))}</span></div>${team(m.away)}</div>
-    ${parts ? `<table class="quarters"><thead><tr><th>Четверти</th>${Array.from({ length: parts }, (_, i) => `<th>${i < 4 ? i + 1 : parts > 5 ? `ОТ${i - 3}` : 'ОТ'}</th>`).join('')}<th>Всего</th></tr></thead><tbody>${row(m.home)}${row(m.away)}</tbody></table>` : ''}`;
+  return `<div class="face">${team(m.home)}<div class="mid"><b class="num">${m.state === 'pre' ? '–' : `${m.home.score}:${m.away.score}`}</b><span>${m.state === 'in' ? `<span class="live">${tr('Идёт')}</span>` : ''}${esc(matchStatus(m))}</span></div>${team(m.away)}</div>
+    ${parts ? `<table class="quarters"><thead><tr><th>${tr('Четверти')}</th>${Array.from({ length: parts }, (_, i) => `<th>${i < 4 ? i + 1 : parts > 5 ? tr`ОТ${i - 3}` : tr('ОТ')}</th>`).join('')}<th>${tr('Всего')}</th></tr></thead><tbody>${row(m.home)}${row(m.away)}</tbody></table>` : ''}`;
 }
 function feed() {
-  if (!m.plays.length) return none('Записей пока нет, они появятся с началом матча.');
+  if (!m.plays.length) return none(tr('Записей пока нет, они появятся с началом матча.'));
   const periods = [...new Set(m.plays.map((p) => p.period))], now = periods.includes(ui.period) ? ui.period : periods.at(-1);
   const list = m.plays.filter((p) => p.period === now && (ui.what === 'all' || p.scored)).reverse();
   const by = { [m.home.id]: m.home, [m.away.id]: m.away };
-  return `<div class="filters">${segment('period', now, periods.map((n) => [n, n <= 4 ? `${n}-я` : periodName(n)]), 'Четверть')}${segment('what', ui.what, [['all', 'Все события'], ['score', 'Только очки']], 'Какие события')}</div>
-    ${list.length ? `<ol class="rows plays">${list.map((p) => `<li${p.scored ? ' class="scored"' : ''}><span class="num">${esc(p.clock)}</span>${logo(by[p.team], 24) || '<i></i>'}<span>${esc(p.text)}</span>${p.scored ? `<b class="num">${p.home}:${p.away}</b>` : ''}</li>`).join('')}</ol>` : none('В этой четверти очков пока нет.')}`;
+  return `<div class="filters">${segment('period', now, periods.map((n) => [n, n <= 4 ? tr`${n}-я` : periodName(n)]), tr('Четверть'))}${segment('what', ui.what, [['all', tr('Все события')], ['score', tr('Только очки')]], tr('Какие события'))}</div>
+    ${list.length ? `<ol class="rows plays">${list.map((p) => `<li${p.scored ? ' class="scored"' : ''}><span class="num">${esc(p.clock)}</span>${logo(by[p.team], 24) || '<i></i>'}<span>${esc(p.text)}</span>${p.scored ? `<b class="num">${p.home}:${p.away}</b>` : ''}</li>`).join('')}</ol>` : none(tr('В этой четверти очков пока нет.'))}`;
 }
-const COLS = ['Мин', 'Очки', 'Подб', 'Пер', 'С игры', '3-очк', 'Штраф', 'Перехв', 'Блок', 'Потери', 'Фолы', '+/−'];
+const COLS = [tr('Мин'), tr('Очки'), tr('Подб'), tr('Пер'), tr('С игры'), tr('3-очк'), tr('Штраф'), tr('Перехв'), tr('Блок'), tr('Потери'), tr('Фолы'), '+/−'];
 function players(t) {
   const played = t.players.filter((p) => p.stats), rest = t.players.filter((p) => !p.stats);
-  if (!played.length) return none('Статистика игроков появится с началом матча.');
-  const rows = (list, title) => (list.length ? `<tr class="cut"><th scope="rowgroup" colspan="${COLS.length + 1}"><span>${title}</span></th></tr>${list.map((p) => `<tr><th scope="row"${p.on ? ' class="on"' : ''}>${esc(p.name)}${p.on ? '<span class="sr"> на площадке</span>' : ''}</th>${p.stats.map((v, i) => `<td${i === 1 ? ' class="pts"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}` : '');
-  return `<div class="scroll box"><table><thead><tr><th>Игрок</th>${COLS.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows(played.filter((p) => p.starter), 'Старт')}${rows(played.filter((p) => !p.starter), 'Скамейка')}</tbody></table></div>
-    ${played.some((p) => p.on) ? none('Точка у имени: сейчас на площадке.') : ''}${rest.length ? none(`Не играли: ${esc(rest.map((p) => p.name).join(', '))}`) : ''}`;
+  if (!played.length) return none(tr('Статистика игроков появится с началом матча.'));
+  const rows = (list, title) => (list.length ? `<tr class="cut"><th scope="rowgroup" colspan="${COLS.length + 1}"><span>${title}</span></th></tr>${list.map((p) => `<tr><th scope="row"${p.on ? ' class="on"' : ''}>${esc(p.name)}${p.on ? `<span class="sr"> ${tr('на площадке')}</span>` : ''}</th>${p.stats.map((v, i) => `<td${i === 1 ? ' class="pts"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}` : '');
+  return `<div class="scroll box"><table><thead><tr><th>${tr('Игрок')}</th>${COLS.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows(played.filter((p) => p.starter), tr('Старт'))}${rows(played.filter((p) => !p.starter), tr('Скамейка'))}</tbody></table></div>
+    ${played.some((p) => p.on) ? none(tr('Точка у имени: сейчас на площадке.')) : ''}${rest.length ? none(tr`Не играли: ${esc(rest.map((p) => p.name).join(', '))}`) : ''}`;
 }
 function compare() {
   const rows = TEAM_STATS.filter(([k]) => m.home.stats[k] !== undefined && m.away.stats[k] !== undefined);
-  if (!rows.length) return none('Статистика команд появится с началом матча.');
+  if (!rows.length) return none(tr('Статистика команд появится с началом матча.'));
   return `<div class="legend versus"><span><i class="key home"></i>${esc(m.home.name)}</span><span>${esc(m.away.name)}<i class="key away"></i></span></div>
     <ul class="versus">${rows.map(([k, n, unit = '']) => { const a = parseFloat(m.home.stats[k]) || 0, b = parseFloat(m.away.stats[k]) || 0, w = a + b ? (a / (a + b)) * 100 : 50;
     return `<li><b class="num">${esc(m.home.stats[k])}${unit}</b><span>${n}</span><b class="num">${esc(m.away.stats[k])}${unit}</b><div class="bar" aria-hidden="true"><i style="width:${w}%"></i><i></i></div></li>`; }).join('')}</ul>`;
 }
-const stats = () => `<div class="filters">${segment('side', ui.side, [...teams(), ['both', 'Сравнение']], 'Чья статистика')}</div>${ui.side === 'both' ? compare() : players(m[ui.side])}`;
+const stats = () => `<div class="filters">${segment('side', ui.side, [...teams(), ['both', tr('Сравнение')]], tr('Чья статистика'))}</div>${ui.side === 'both' ? compare() : players(m[ui.side])}`;
 
 function charts() {
-  if (m.plays.length < 2) return none('Графики появятся с началом матча.');
-  const t = m[ui.shots], shots = m.plays.filter((p) => p.shot && p.team === t.id), made = (l) => `${l.filter((p) => p.scored).length} из ${l.length}`;
+  if (m.plays.length < 2) return none(tr('Графики появятся с началом матча.'));
+  const t = m[ui.shots], shots = m.plays.filter((p) => p.shot && p.team === t.id), made = (l) => tr`${l.filter((p) => p.scored).length} из ${l.length}`;
   const legend = `<div class="legend"><span><i class="key home"></i>${esc(m.home.name)}</span><span><i class="key away"></i>${esc(m.away.name)}</span></div>`;
-  return `<section class="card"><h3>Кто вёл в счёте и на сколько</h3>${legend}<div class="chart" data-chart="lead"></div></section>
-    ${m.plays.some((p) => p.wp !== null) ? `<section class="card"><h3>Вероятность победы, %</h3>${legend}<div class="chart" data-chart="wp"></div><p class="note">Оценка ESPN. Кэфы на сайте считаются отдельно.</p></section>` : ''}
-    <section class="card"><h3>Карта бросков</h3><div class="filters">${segment('shots', ui.shots, teams(), 'Чьи броски')}</div>
-      ${shots.length ? `<div class="chart">${court(shots, ui.shots)}</div><div class="legend shots"><span><i class="key ${ui.shots}"></i>Попал</span><span><i class="key miss"></i>Мимо</span></div>
-      <p class="note">Двухочковые ${made(shots.filter((p) => !p.shot.three))}, трёхочковые ${made(shots.filter((p) => p.shot.three))}. Кольцо внизу, штрафные не показаны.</p>` : none('Бросков пока не было.')}</section>`;
+  return `<section class="card"><h3>${tr('Кто вёл в счёте и на сколько')}</h3>${legend}<div class="chart" data-chart="lead"></div></section>
+    ${m.plays.some((p) => p.wp !== null) ? `<section class="card"><h3>${tr('Вероятность победы, %')}</h3>${legend}<div class="chart" data-chart="wp"></div><p class="note">${tr('Оценка ESPN. Кэфы на сайте считаются отдельно.')}</p></section>` : ''}
+    <section class="card"><h3>${tr('Карта бросков')}</h3><div class="filters">${segment('shots', ui.shots, teams(), tr('Чьи броски'))}</div>
+      ${shots.length ? `<div class="chart">${court(shots, ui.shots)}</div><div class="legend shots"><span><i class="key ${ui.shots}"></i>${tr('Попал')}</span><span><i class="key miss"></i>${tr('Мимо')}</span></div>
+      <p class="note">${tr`Двухочковые ${made(shots.filter((p) => !p.shot.three))}, трёхочковые ${made(shots.filter((p) => p.shot.three))}. Кольцо внизу, штрафные не показаны.`}</p>` : none(tr('Бросков пока не было.'))}</section>`;
 }
 const ctx = () => ({ P, ui: ui.props, picks: slip.picks(), game: id, home: m.home, away: m.away });
-const PARTS = { players: ['Игроки', () => playersView(ctx())], plays: ['Ход игры', feed], stats: ['Статистика', stats], charts: ['Графики', charts] };
+const PARTS = { players: [tr('Игроки'), () => playersView(ctx())], plays: [tr('Ход игры'), feed], stats: [tr('Статистика'), stats], charts: [tr('Графики'), charts] };
 
 // до матча есть только ставки на игроков, после начала они закрыты
 const partsNow = () => Object.entries(PARTS).filter(([k]) => (k === 'players') === (m.state === 'pre'));
@@ -64,9 +65,9 @@ const bar = () => { const b = m?.state === 'pre' ? slip.bar() : ''; return b ? `
 function show(top = false) {
   if (m && !partsNow().some(([k]) => k === ui.part)) ui.part = partsNow()[0][0];
   const el = box(), y = el.scrollTop, h = el.scrollHeight, x = el.querySelector('.scroll')?.scrollLeft ?? 0, typing = document.activeElement?.id === 'prop-query', reading = ui.part === 'plays' && y > 320;
-  el.innerHTML = `<div class="page"><button class="link close" data-close aria-label="Закрыть">✕</button>${!m ? `<h2 id="match-name" class="sr">Матч</h2><p class="empty">${stale ? 'Не получилось загрузить матч. Скоро попробуем ещё раз.' : 'Загружаем…'}</p>`
-    : `<h2 id="match-name" class="sr">${esc(m.home.name)} – ${esc(m.away.name)}</h2>${head()}${stale ? none('Связь с ESPN пропала, данные могли устареть.') : ''}
-      ${partsNow().length > 1 ? segment('part', ui.part, partsNow().map(([k, [n]]) => [k, n]), 'Что показать о матче') : '<h3 class="solo">Ставки на игроков</h3>'}<div class="match-part">${PARTS[ui.part][1]()}</div><p class="note">Данные ESPN${m.state === 'in' ? ', обновляются сами' : ''}.</p>${bar()}`}</div>`;
+  el.innerHTML = `<div class="page"><button class="link close" data-close aria-label="${tr('Закрыть')}">✕</button>${!m ? `<h2 id="match-name" class="sr">${tr('Матч')}</h2><p class="empty">${stale ? tr('Не получилось загрузить матч. Скоро попробуем ещё раз.') : tr('Загружаем…')}</p>`
+    : `<h2 id="match-name" class="sr">${esc(m.home.name)} – ${esc(m.away.name)}</h2>${head()}${stale ? none(tr('Связь с ESPN пропала, данные могли устареть.')) : ''}
+      ${partsNow().length > 1 ? segment('part', ui.part, partsNow().map(([k, [n]]) => [k, n]), tr('Что показать о матче')) : `<h3 class="solo">${tr('Ставки на игроков')}</h3>`}<div class="match-part">${PARTS[ui.part][1]()}</div><p class="note">${tr`Данные ESPN${m.state === 'in' ? tr(', обновляются сами') : ''}.`}</p>${bar()}`}</div>`;
   const scroll = el.querySelector('.scroll'); if (scroll) scroll.scrollLeft = x;
   if (m && ui.part === 'charts') drawAll();
   if (typing) { const q = el.querySelector('#prop-query'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); }

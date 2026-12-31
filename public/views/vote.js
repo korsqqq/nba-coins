@@ -1,7 +1,7 @@
 // Прогнозы на сезон и голосование за лучших по позициям. Денег здесь нет, выбор хранит и проверяет база
 import { esc, avatar, plural, date } from '../format.js';
 import { TEAMS } from '../teams.js';
-import { crest } from './fans.js';
+import { crest, votesBanner } from './fans.js';
 import { face } from './players.js';
 
 export const EAST = 'ATL BOS BKN CHA CHI CLE DET IND MIA MIL NY ORL PHI TOR WSH'.split(' ');
@@ -71,7 +71,7 @@ function best(S, ui) {
       <section class="card folds">${list.map((q) => row(S, ui, q)).join('')}</section>`;
   }).join('')}<p class="note">Над списком сборная по голосам. Нажми на строку, чтобы увидеть, кто за кого.</p>`;
 }
-export const voteView = (S, ui) => `<div class="segment" role="group" aria-label="Что показать">${[['season', 'На сезон'], ['best', 'Лучшие по позициям']].map(([k, n]) => `<button data-set="vote:${k}" aria-pressed="${ui.vote === k}">${n}</button>`).join('')}</div>
+export const voteView = (S, ui) => `${votesBanner(S, ui.open)}<div class="segment" role="group" aria-label="Что показать">${[['season', 'На сезон'], ['best', 'Лучшие по позициям']].map(([k, n]) => `<button data-set="vote:${k}" aria-pressed="${ui.vote === k}">${n}</button>`).join('')}</div>
   ${ui.vote === 'best' ? best(S, ui) : season(S, ui)}`;
 
 // порядок игроков команды в списке выбора

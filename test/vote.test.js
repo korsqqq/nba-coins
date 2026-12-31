@@ -68,6 +68,10 @@ test('подсчёт и очки', () => {
 test('экран: закрытые прогнозы, итоги для админа, имена обезврежены', () => {
   const ui = { vote: 'season', open: new Set(['v:po_e', 'v:champ']) }, html = voteView(S, ui);
   assert.match(html, /Выбрано 2 из 15/); assert.match(html, /data-vote="champ"/); assert.doesNotMatch(html, /data-result/); assert.match(html, /Не выйдут, по мнению всех/);
+  assert.doesNotMatch(html, /data-fold="votes"/); // никто не выбрал любимых
+  const fans = { ...S, users: [{ ...S.users[0], teams: ['LAL', 'GS', 'BOS'] }, ...S.users.slice(1)] };
+  for (const vote of ['season', 'best']) assert.match(voteView(fans, { vote, open: new Set() }), /data-fold="votes" aria-expanded="false"/);
+  assert.match(voteView(fans, { vote: 'season', open: new Set(['votes']) }), /Проголосовали 1 из 3[\s\S]*class="track"/);
   const late = voteView({ ...S, now: 11, me: { id: 1, admin: true } }, ui);
   assert.doesNotMatch(late, /data-vote/); assert.match(late, /data-result="champ"/);
   const best = voteView({ ...S, now: 11 }, { vote: 'best', open: new Set(['v:as_e_pg']) });

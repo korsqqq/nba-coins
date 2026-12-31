@@ -8,6 +8,7 @@ import { openTeam } from './views/team.js';
 import { openMatch, refreshMatch, closeMatch } from './views/match.js';
 import { addPick, findLine, parseProps, quota } from './props.js';
 import { newsView } from './views/news.js';
+import { letter, openNotice } from './views/notice.js';
 import { meView, lockReason } from './views/me.js';
 import { voteView, question, mine as myPick, conf, sortFor } from './views/vote.js';
 import { face } from './views/players.js';
@@ -92,7 +93,7 @@ function render(slide = 0) {
     <button class="wallet" data-tab="me" title="${tr('Личный кабинет')}"${ui.tab === 'me' ? ' aria-current="page"' : ''}><span><b class="num">${euro(S.me.balance)}</b><small>${esc(S.me.name)}</small></span>${avatar(S, S.me)}</button></header>
     ${canTopup() ? `<div class="card banner"><span>${tr`На балансе меньше ${S.rules.below} €. Можно пополнить на ${S.rules.topup} € по коду.`}</span><button class="primary" data-topup>${tr('Пополнить')}</button></div>` : ''}
     ${old ? `<div class="card banner">${tr('Данные о матчах давно не обновлялись. Ставки могут временно не приниматься.')}</div>` : ''}
-    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${HEAD[ui.tab] ? `<div class="head"><h1>${VIEWS[ui.tab][0]}</h1><p>${ui.tab === 'games' && S.me.limits?.single ? tr('Выбери исход матча.') : HEAD[ui.tab]}</p></div>` : ''}${view(S, ui)}</main>${ui.tab === 'news' ? '' : `<footer><button class="link" data-tab="news">${tr('Что нового')}</button></footer>`}</div>`;
+    <main${slide ? ` class="slide" style="--from:${slide * 32}px"` : ''}>${HEAD[ui.tab] ? `<div class="head"><h1>${VIEWS[ui.tab][0]}</h1><p>${ui.tab === 'games' && S.me.limits?.single ? tr('Выбери исход матча.') : HEAD[ui.tab]}</p></div>` : ''}${ui.tab === 'games' || ui.tab === 'bets' ? letter() : ''}${view(S, ui)}</main>${ui.tab === 'news' ? '' : `<footer><button class="link" data-tab="news">${tr('Что нового')}</button></footer>`}</div>`;
   mounted?.(S, ui, app);
 }
 
@@ -364,6 +365,7 @@ app.addEventListener('click', async (e) => {
     if (!bet || why) { toast(why ?? tr('Этой ставки уже нет')); render(); } else change ? changeBet(bet) : removeSheet(bet);
   } else if (official) officialSheet(S.users.find((u) => u.id === Number(official)));
   else if (fold) { if (!ui.open.delete(fold)) ui.open.add(fold); render(); } else if (team) openTeam(team); else if (match) openMatch(match, slip);
+  else if ('notice' in b.dataset) { openNotice(); render(); }
   else if ('topup' in b.dataset) topupSheet();
   else if ('profile' in b.dataset) profileSheet();
   else if ('teams' in b.dataset) teamsSheet();

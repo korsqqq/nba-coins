@@ -1,6 +1,7 @@
 import { esc, euro, odd, avatar } from '../format.js';
 import { betRow } from './bets.js';
-import { TEAMS, emblem, fan } from '../teams.js';
+import { TEAMS, fan } from '../teams.js';
+import { crest, votes, votesChart } from './fans.js';
 import { quota, rulesText } from '../props.js';
 
 // почему ставку нельзя удалить или изменить. Окончательно решает база, здесь только подсказка
@@ -21,17 +22,10 @@ function actions(b) {
 }
 // видит только админ, права всё равно проверяет база
 const names = (S) => (S.me.admin ? `<h2>Имена игроков</h2><ul class="card list">${S.users.map((u) => `<li><div><b>${esc(u.official ?? 'Имя не задано')}</b><span>${u.nicked ? 'Ник' : 'Логин'}: ${esc(u.nick)}</span></div><button class="chip" data-official="${u.id}" aria-label="Изменить имя: ${esc(u.name)}">Изменить</button></li>`).join('')}</ul>` : '');
-// голоса всех: у кого команда в тройке, та и выше
-export function votes(S) {
-  const by = new Map();
-  for (const u of S.users) for (const t of u.teams ?? []) if (TEAMS[t]) by.set(t, [...(by.get(t) ?? []), u.name]);
-  return [...by].map(([team, who]) => ({ team, who })).sort((a, b) => b.who.length - a.who.length || TEAMS[a.team][0].localeCompare(TEAMS[b.team][0]));
-}
-const crest = (t, w) => `<img src="${emblem(t)}" alt="${TEAMS[t][0]}" title="${TEAMS[t][0]}" width="${w}" height="${w}">`;
 function fans(S) {
-  const list = votes(S), mine = (S.me.teams ?? []).filter((t) => TEAMS[t]);
+  const mine = (S.me.teams ?? []).filter((t) => TEAMS[t]);
   return `<h2>Любимые команды</h2><section class="card solo">${mine.length ? `<div class="trio">${mine.map((t) => crest(t, 64)).join('')}</div>` : '<p>Выбери три команды, и сайт будет в их цветах.</p>'}<button class="chip more" data-teams>${mine.length ? 'Изменить выбор' : 'Выбрать топ-3'}</button></section>
-    ${list.length ? `<ul class="card list fans">${list.map(({ team, who }) => `<li>${crest(team, 36)}<div><b>${TEAMS[team][0]}</b><span>${who.map(esc).join(', ')}</span></div><b class="num">${who.length}</b></li>`).join('')}</ul>` : ''}`;
+    ${votes(S).length ? `<section class="card poll">${votesChart(S)}</section>` : ''}`;
 }
 function rules(S) {
   const q = quota(S);

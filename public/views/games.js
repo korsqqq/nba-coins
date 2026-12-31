@@ -1,6 +1,7 @@
 import { esc, line, odd, time, day, pickLabel, betResult, legMark, dot, canBet } from '../format.js';
 import { teamId } from '../nba.js';
 import { money, betCount } from './bets.js';
+import { votesBanner } from './fans.js';
 
 const soon = (g) => g.state === 'pre' && g.start > Date.now() && g.status === 'STATUS_SCHEDULED';
 
@@ -69,7 +70,7 @@ export function gamesView(S, ui) {
   const live = past ? [] : S.games.filter((g) => g.state === 'in');
   const list = past ? S.games.filter((g) => g.state === 'post').reverse() : S.games.filter((g) => g.state === 'pre');
   const seg = [['next', 'Ближайшие'], ['past', 'Сыгранные']];
-  return `<div class="segment" role="group" aria-label="Какие матчи показать">${seg.map(([k, n]) => `<button data-set="games:${k}" aria-pressed="${ui.games === k}">${n}</button>`).join('')}</div>
+  return `${votesBanner(S, ui.open)}<div class="segment" role="group" aria-label="Какие матчи показать">${seg.map(([k, n]) => `<button data-set="games:${k}" aria-pressed="${ui.games === k}">${n}</button>`).join('')}</div>
     ${live.length ? `<h2>Идут сейчас</h2><div class="grid">${live.map((g) => card(S, g, ui.picks, ui.open)).join('')}</div>` : ''}
     ${list.length || live.length ? byDay(S, list, ui.picks, ui.open) : `<p class="empty">${past ? 'За последние полтора дня матчей не было.' : 'Ближайших матчей пока нет.'}</p>`}`;
 }

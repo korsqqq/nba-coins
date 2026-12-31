@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { TEAMS, PAINT, palette, choose } from '../public/teams.js';
-import { votes } from '../public/views/me.js';
+import { votes, votesBanner } from '../public/views/fans.js';
 import { teamId } from '../public/nba.js';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -36,9 +36,10 @@ test('случайная команда: не та же, что в прошлы�
   assert.equal(choose(null), null);
 });
 
-test('голоса: больше голосов выше', () => {
+test('голоса: больше голосов выше, при равенстве решают места', () => {
   const S = { users: [{ name: 'А', teams: ['GS', 'LAL', 'BOS'] }, { name: 'Б', teams: ['LAL', 'NY', 'GS'] }, { name: 'В', teams: null }] };
-  assert.deepEqual(votes(S).map((v) => [v.team, v.who.length]), [['LAL', 2], ['GS', 2], ['BOS', 1], ['NY', 1]]);
+  assert.deepEqual(votes(S).map((v) => [v.team, v.who.length]), [['LAL', 2], ['GS', 2], ['NY', 1], ['BOS', 1]]);
+  assert.equal(votesBanner({ users: [{ name: 'А', teams: null }] }, new Set()), '');
 });
 
 test('база принимает только три разные настоящие команды', async () => {

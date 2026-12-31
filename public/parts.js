@@ -11,7 +11,7 @@ export function collector() {
         games: [...list('live'), ...list('games')].sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1)),
         bets: [...list('open'), ...list('done')].sort((a, b) => b.placed - a.placed || b.id - a.id),
         faces: have.faces?.v ?? {}, // фото игроков
-        votes: have.votes?.v ?? { until: 0, picks: {}, results: {} }, // прогнозы и голосование
+        votes: have.votes?.v ?? { until: 0, rounds: [], picks: {}, log: {}, results: {} }, // прогнозы и голосование
       };
     },
   };

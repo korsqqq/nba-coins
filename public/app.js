@@ -29,7 +29,7 @@ const ICONS = {
 const logo = (w) => `<img class="coin" src="logo.svg" alt="" width="${w}" height="${w}" decoding="sync">`;
 const app = $('#app'), sheet = $('#sheet');
 let S = null, auth = 'login', sheetMode = null;
-const ui = { tab: 'games', games: 'next', bets: 'all', betsBy: 'date', betsWho: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open', vote: 'season', clash: null }; // change: номер ставки, которую меняем
+const ui = { tab: 'games', games: 'next', bets: 'all', betsBy: 'date', betsWho: 'all', period: 'all', section: 'main', teamSort: 'profit', open: new Set(['h:champ', 'h:mvp']), player: null, picks: [], stake: null, key: null, change: null, table: 'standings', mine: 'open', vote: 'season', clash: null }; // change: номер ставки, которую меняем
 const MAX_LEGS = 10;
 
 let toastTimer;
@@ -270,10 +270,12 @@ function voteSheet(key, result = false) {
   const q = question(key);
   closeSheet();
   let picked = [...((result ? S.votes.results[key] : myPick(S, key)) ?? [])], team = null;
-  const had = picked.length > 0, byTeam = q.kind === 'team';
+  // убрать можно только выбор этого тура: из прошлых туров вернётся зафиксированный
+  const log = S.votes.log[key]?.[S.me.id], turn = S.votes.rounds.find((r) => r.closes === S.votes.until)?.n, old = !result && log && Object.keys(log).some((n) => n < turn);
+  const had = picked.length > 0 && (result || !log || Boolean(log[turn])), byTeam = q.kind === 'team';
   openSheet('vote', `<div class="what"><b>${result ? 'Итог: ' : ''}${q.label}</b><span></span></div><div class="options"></div>
-    <div class="row"><button class="primary"></button>${had ? '<button type="button" class="link" data-none>Убрать выбор</button>' : ''}</div>`,
-  async () => [await api.forecast(key, picked, result), !picked.length ? 'Выбор убран' : result ? 'Итог внесён' : 'Выбор сохранён']);
+    <div class="row"><button class="primary"></button>${had ? `<button type="button" class="link" data-none>${old ? 'Вернуть прошлый' : 'Убрать выбор'}</button>` : ''}</div>`,
+  async () => [await api.forecast(key, picked, result), !picked.length ? (old ? 'Вернулся прошлый выбор' : 'Выбор убран') : result ? 'Итог внесён' : 'Выбор сохранён']);
   const box = $('.options', sheet), hint = $('.what span', sheet), save = $('.primary', sheet);
   const mark = () => {
     box.querySelectorAll('[data-crest]').forEach((b) => { const on = byTeam ? picked.includes(b.dataset.crest) : picked[0]?.team === b.dataset.crest; b.setAttribute('aria-pressed', on); $('i', b)?.remove(); if (on) b.insertAdjacentHTML('beforeend', '<i aria-hidden="true">✓</i>'); });

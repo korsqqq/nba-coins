@@ -17,6 +17,7 @@ export const day = (t) => {
   const d = Math.round((mid(t) - mid(Date.now())) / 864e5);
   return ({ '-1': 'Вчера, ', 0: 'Сегодня, ', 1: 'Завтра, ' }[d] ?? '') + date(t);
 };
+export const until = (t) => `${date(t)}, ${time(t)}`;
 const PROP = { pts: 'очки', reb: 'подборы', ast: 'передачи', tpm: 'трёхочковые', stl: 'перехваты', blk: 'блокшоты', pra: 'очки + подборы + передачи', pr: 'очки + подборы', pa: 'очки + передачи', ra: 'подборы + передачи', dd: 'дабл-дабл', td: 'трипл-дабл' };
 // ставка на игрока: в купоне имя лежит в name, в принятой ставке в player
 const propLabel = (b) => `${b.name ?? b.player}: ${PROP[b.market] ?? b.market}${b.side === 'yes' ? '' : b.side === 'atleast' ? ` ${b.line}+` : ` ${b.side === 'over' ? 'больше' : 'меньше'} ${b.line}`}`;

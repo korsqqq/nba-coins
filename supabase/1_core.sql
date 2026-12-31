@@ -39,10 +39,19 @@ update nba.users set admin = true where name_key = 'kors' and not admin;
 alter table nba.users add column if not exists temp_hash text;
 alter table nba.users add column if not exists temp_until timestamptz;
 -- Прогнозы на сезон и голосование за лучших по позициям, без денег. key: вопрос (список в nba.check_pick), pick: список команд ["LAL"] или игрок [{"id", "name", "team"}].
--- user_id null: итог, его вносит админ, по нему считаются очки. Прогнозы на сезон принимаются до settings.forecast_until, голосование без срока.
-create table if not exists nba.forecasts (key text not null, user_id bigint references nba.users on delete cascade, pick jsonb not null, updated timestamptz not null default now(), unique nulls not distinct (key, user_id));
+-- user_id null: итог, его вносит админ, по нему считаются очки. round: тур, после его закрытия выбор остаётся навсегда. 0: голосование и итоги, они без туров.
+create table if not exists nba.forecasts (key text not null, user_id bigint references nba.users on delete cascade, pick jsonb not null, updated timestamptz not null default now());
 alter table nba.forecasts enable row level security;
-alter table nba.settings add column if not exists forecast_until timestamptz not null default '2027-02-01 00:00+01';
+alter table nba.forecasts add column if not exists round int not null default 0;
+update nba.forecasts set round = 1 where round = 0 and user_id is not null and key not like 'as\_%'; -- сделанные до появления туров
+alter table nba.forecasts drop constraint if exists forecasts_key_user_id_key;
+create unique index if not exists forecasts_one on nba.forecasts (key, user_id, round) nulls not distinct;
+alter table nba.settings drop column if exists forecast_until;
+-- туры прогнозов на сезон: выбор принимается только с opens до closes
+create table if not exists nba.rounds (n int primary key check (n > 0), opens timestamptz not null, closes timestamptz not null check (closes > opens));
+alter table nba.rounds enable row level security;
+insert into nba.rounds values (1, '2026-12-25 00:00+01', '2027-01-05 23:59+01'), (2, '2027-02-01 00:00+01', '2027-02-10 23:59+01'),
+  (3, '2027-03-08 00:00+01', '2027-03-15 23:59+01'), (4, '2027-04-03 00:00+02', '2027-04-10 23:59+02') on conflict do nothing;
 create table if not exists nba.sessions (
   token_hash text primary key,
   user_id bigint not null references nba.users on delete cascade,
@@ -597,10 +606,14 @@ $$;
 -- Фото игроков: {номер: картинка}
 create or replace function nba.faces_json() returns jsonb language sql set search_path = '' as
 $$ select coalesce(jsonb_object_agg(id::text, avatar), '{}') from nba.users where avatar is not null $$;
--- Прогнозы: {until, picks: {вопрос: {игрок: выбор}}, results: {вопрос: итог}}
+-- Прогнозы: rounds: туры, until: когда закроется открытый сейчас тур (0: все закрыты), picks: последний выбор {вопрос: {игрок: выбор}}, log: по турам {вопрос: {игрок: {тур: выбор}}}, results: итоги
 create or replace function nba.votes_json() returns jsonb language sql set search_path = '' as $$
-  select jsonb_build_object('until', (select nba.ms(forecast_until) from nba.settings),
-    'picks', (select coalesce(jsonb_object_agg(k.key, k.v), '{}') from (select key, jsonb_object_agg(user_id::text, pick) v from nba.forecasts where user_id is not null group by key) k),
+  select jsonb_build_object('until', coalesce((select nba.ms(closes) from nba.rounds where now() >= opens and now() < closes), 0),
+    'rounds', (select coalesce(jsonb_agg(jsonb_build_object('n', n, 'opens', nba.ms(opens), 'closes', nba.ms(closes)) order by n), '[]') from nba.rounds),
+    'picks', (select coalesce(jsonb_object_agg(k.key, k.v), '{}') from (select key, jsonb_object_agg(user_id::text, pick) v
+      from (select distinct on (key, user_id) key, user_id, pick from nba.forecasts where user_id is not null order by key, user_id, round desc) f group by key) k),
+    'log', (select coalesce(jsonb_object_agg(k.key, k.v), '{}') from (select key, jsonb_object_agg(user_id::text, r) v
+      from (select key, user_id, jsonb_object_agg(round::text, pick) r from nba.forecasts where user_id is not null and round > 0 group by key, user_id) f group by key) k),
     'results', (select coalesce(jsonb_object_agg(key, pick), '{}') from nba.forecasts where user_id is null))
 $$;
 create or replace function public.nba_state(p_token text) returns jsonb
@@ -702,19 +715,22 @@ end $$;
 -- p_pick: пустой список снимает выбор. p_result: админ вносит итог вопроса
 create or replace function public.nba_forecast(p_token text, p_key text, p_pick jsonb, p_result boolean default false) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare u bigint := nba.auth(p_token); who bigint := case when p_result then null else u end; v jsonb;
+declare u bigint := nba.auth(p_token); who bigint := case when p_result then null else u end; vote boolean := coalesce(p_key, '') like 'as\_%'; r int := 0; v jsonb;
 begin
   perform 1 from nba.users where id = u for update; -- выборы одного игрока по очереди
-  if p_result and not (select admin from nba.users where id = u) then perform nba.fail('Итоги вносит только админ'); end if;
-  if p_key like 'as%' then
-    if p_result then perform nba.fail('У голосования нет итога'); end if;
-  elsif not coalesce(p_result, false) and now() >= (select forecast_until from nba.settings) then perform nba.fail('Прогнозы на сезон уже закрыты'); end if;
+  if p_result then
+    if not (select admin from nba.users where id = u) then perform nba.fail('Итоги вносит только админ'); end if;
+    if vote then perform nba.fail('У голосования нет итога'); end if;
+  elsif not vote then
+    select n into r from nba.rounds where now() >= opens and now() < closes;
+    if not found then perform nba.fail('Тур закрыт, прогнозы зафиксированы'); end if;
+  end if;
   if p_pick = '[]' then
-    delete from nba.forecasts where key = p_key and user_id is not distinct from who;
+    delete from nba.forecasts where key = p_key and user_id is not distinct from who and round = r; -- прошлые туры не трогаются
   else
     v := nba.check_pick(p_key, p_pick);
-    if p_key like 'as%' and exists (select 1 from nba.forecasts where user_id = u and key like 'as%' and key <> p_key and pick -> 0 ->> 'id' = v -> 0 ->> 'id') then perform nba.fail('Этот игрок уже стоит у тебя на другой позиции'); end if;
-    insert into nba.forecasts (key, user_id, pick) values (p_key, who, v) on conflict (key, user_id) do update set pick = excluded.pick, updated = now();
+    if vote and exists (select 1 from nba.forecasts where user_id = u and key like 'as\_%' and key <> p_key and pick -> 0 ->> 'id' = v -> 0 ->> 'id') then perform nba.fail('Этот игрок уже стоит у тебя на другой позиции'); end if;
+    insert into nba.forecasts (key, user_id, round, pick) values (p_key, who, r, v) on conflict (key, user_id, round) do update set pick = excluded.pick, updated = now();
   end if;
   return public.nba_state(p_token);
 end $$;

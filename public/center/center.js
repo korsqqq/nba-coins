@@ -21,7 +21,7 @@ const mm = (c) => `${Math.floor(c / 60)}:${String(Math.floor(c % 60)).padStart(2
 const clockOf = (g, q) => { const c = clamp(periodStart(q) + periodLen(q) - g, 0, periodLen(q)); return c >= 60 || c === 0 ? mm(c) : c.toFixed(1); };
 
 export function createCenter(root) {
-  const O = { mode: '2d', view: 'auto', cam: 'auto', quality: 'auto', spoil: false, marks: true, fx: true, names: true, facts: false, tab: 'plays', what: 'all', ...load(), pid: null };
+  const O = { mode: '2d', view: 'auto', cam: 'auto', quality: 'auto', spoil: false, marks: true, fx: true, names: true, facts: false, tab: 'plays', what: 'all', ...load(), mode: '2d', pid: null };
   const save = () => { const { pid, ...o } = O; try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* приватный режим: настройки на один раз */ } };
   let m = null, feed = null, stale = false, alive = true, on = false, raf = 0, last = 0, arena2 = null, arena3 = null, engine = null, lib3 = null, rosters = null, rosterFor = '', fail3 = '', col = ['#86b3ff', '#ee7430'], got = 0, side = 1, shotSide = 'all', shotQ = 'all', shotPid = '', listQ = null, frameMs = 0, fps = 60, menu = false, userScroll = 0, lastUi = 0, srcLag = null;
   const S = { shown: null, feedN: 0, card: '', ban: '', score: '', clock: '', phase: '', sideN: '', line: '' };
@@ -62,7 +62,7 @@ export function createCenter(root) {
       if (!alive) return false; lib3 = lib; engine = eng.createEngine({ done: (seg) => { if (!alive) return; errs = 0; P.setScript(s3.script3d(seg, feed)); }, fail: (q, why) => { console.warn('3D', q, why); if (++errs >= 3) { if (!P.scriptOf('3d', P.q)) broken('calc'); } else ask(q, true); } }); return true;
     } catch (e) { console.warn('3D', e); broken(e.message === 'webgl' ? 'webgl' : 'load'); return false; }
   })()); }
-  let errs = 0; function broken(why) { if (!alive) return; fail3 = why; close3(); opening = null; if (P.mode === '3d') setMode('2d'); toast(why === 'webgl' ? tr('Этот браузер не показывает 3D. Включили 2D.') : why === 'lost' ? tr('Видеокарта остановила 3D. Включили 2D, 3D можно открыть ещё раз.') : tr('3D сейчас не получается. Включили 2D, 3D можно попробовать ещё раз.')); if (why !== 'webgl') fail3 = ''; }
+  let errs = 0; function broken(why) { if (!alive) return; fail3 = why; errs = 0; close3(); opening = null; if (P.mode === '3d') setMode('2d'); toast(why === 'webgl' ? tr('Этот браузер не показывает 3D. Включили 2D.') : why === 'lost' ? tr('Видеокарта остановила 3D. Включили 2D, 3D можно открыть ещё раз.') : tr('3D сейчас не получается. Включили 2D, 3D можно попробовать ещё раз.')); if (why !== 'webgl') fail3 = ''; }
   function close3() { arena3?.dispose(); arena3 = null; engine?.stop(); engine = null; opening = null; P.drop('3d'); }
   let toastT = 0; const toast = (s) => { S.ban = 'toast'; toastT = performance.now() + 5200; const b = $('.mc-banner'); b.style.setProperty('--c', 'var(--accent)'); html(b, `<b class="soft">${esc(s)}</b>`); b.className = 'mc-banner in'; };
   function setMode(k) { if (k === '3d' && fail3 === 'webgl') return toast(tr('Этот браузер не показывает 3D. Включили 2D.')); O.mode = k; save(); P.setMode(k); layout(); sync(); }

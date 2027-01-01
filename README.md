@@ -9,12 +9,13 @@
 | Страницы | папка `public`, GitHub Pages |
 | Аккаунты, баланс, ставки, правила, расчёт | `supabase/1_core.sql`, Supabase |
 | Загрузка матчей (идущие каждые 20 секунд, остальные раз в 5 минут) | `supabase/2_sync.sql`, Supabase (pg_cron) |
+| Видео к матчам из лент YouTube (раз в минуту, хранятся двое суток после матча) | `supabase/3_videos.sql`, Supabase (pg_cron) |
 
 После каждого push в `main` проходят тесты, и сайт публикуется сам. База при этом не затрагивается.
 
 ## Установка
 
-1. В Supabase → SQL Editor выполнить `supabase/1_core.sql`, потом `supabase/2_sync.sql`. Оба файла можно запускать повторно, данные сохраняются.
+1. В Supabase → SQL Editor выполнить по порядку `supabase/1_core.sql`, `supabase/2_sync.sql` и `supabase/3_videos.sql`. Файлы можно запускать повторно, данные сохраняются.
 2. Адрес проекта и публичный ключ (publishable) записать в `public/config.js`. Секретный ключ и пароль базы в репозиторий не класть.
 3. GitHub → Settings → Pages → Source: GitHub Actions.
 
@@ -76,3 +77,5 @@
 ## Трафик
 
 Экран обновляется через `nba_poll`: браузер отправляет отпечатки частей (идущие матчи, остальные матчи, активные ставки, рассчитанные ставки, фото игроков), база возвращает только изменившиеся. `nba_state` отдаёт всё сразу и используется после ставки и пополнения.
+
+Выключить видео: `select cron.unschedule('nba-videos');`, состояние каналов: `select * from nba.channels where note is not null;`

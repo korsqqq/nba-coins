@@ -134,7 +134,7 @@ function clashBox() {
 }
 const redraw = () => { emptied(); render(); betSheet(); refreshMatch(); };
 const slip = {
-  picks: () => ui.picks, props: getProps,
+  picks: () => ui.picks, props: getProps, videos: api.videos,
   choose: (next) => { const r = addPick(ui.picks, next, S.me.limits?.single ? 1 : MAX_LEGS); ui.picks = r.picks; ui.clash = r.clash ?? null; redraw(); },
   swap: () => { if (ui.clash?.after) ui.picks = ui.clash.after; ui.clash = null; redraw(); },
   keep: () => { ui.clash = null; redraw(); },

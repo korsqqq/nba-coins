@@ -52,6 +52,7 @@ export const api = {
   forecast: (key, pick, result) => rpc('nba_forecast', { p_token: token.get(), p_key: key, p_pick: pick, p_result: result }), // result: итог, только админ
   official: (id, name) => rpc('nba_official', { p_token: token.get(), p_user: id, p_name: name }), // только админ
   props: (game) => rpc('nba_props', { p_token: token.get(), p_game: game }),
+  videos: (game) => rpc('nba_videos', { p_token: token.get(), p_game: game }),
   remove: (id) => rpc('nba_remove', { p_token: token.get(), p_bet: id }),
   // change: номер ставки, которую заменяет эта
   bet: ({ key, legs, stake, change }) => rpc(change ? 'nba_change' : 'nba_place', {

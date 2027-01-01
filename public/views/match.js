@@ -3,6 +3,7 @@ import { esc } from '../format.js';
 import { matchStatus, periodName, TEAM_STATS } from '../live.js';
 import { drawFlow, court } from '../chart.js';
 import { playersUi, playersView, playersList, needLog } from './players.js';
+import { createClips, KEEP } from './clips.js';
 import { tr } from '../i18n.js';
 
 // Карточка матча: ход игры, статистика, графики. Пока матч идёт и карточка открыта, данные обновляются сами.
@@ -57,10 +58,12 @@ function charts() {
       <p class="note">${tr`Двухочковые ${made(shots.filter((p) => !p.shot.three))}, трёхочковые ${made(shots.filter((p) => p.shot.three))}. Кольцо внизу, штрафные не показаны.`}</p>` : none(tr('Бросков пока не было.'))}</section>`;
 }
 const ctx = () => ({ P, ui: ui.props, picks: slip.picks(), game: id, home: m.home, away: m.away });
-const PARTS = { watch: [tr('Смотреть'), () => ''], players: [tr('Игроки'), () => playersView(ctx())], plays: [tr('Ход игры'), feed], stats: [tr('Статистика'), stats], charts: [tr('Графики'), charts] };
+const PARTS = { watch: [tr('Смотреть'), () => ''], clips: [tr('Видео'), () => ''], players: [tr('Игроки'), () => playersView(ctx())], plays: [tr('Ход игры'), feed], stats: [tr('Статистика'), stats], charts: [tr('Графики'), charts] };
 
+// видео хранится двое суток после матча, потом вкладки нет
+const fresh = () => slip.videos && Date.now() - Date.parse(m.raw?.header.competitions[0].date) < KEEP;
 // до матча есть только ставки на игроков, после начала они закрыты
-const partsNow = () => Object.entries(PARTS).filter(([k]) => (k === 'players') === (m.state === 'pre'));
+const partsNow = () => Object.entries(PARTS).filter(([k]) => (k === 'players') === (m.state === 'pre') && (k !== 'clips' || fresh()));
 const bar = () => { const b = m?.state === 'pre' ? slip.bar() : ''; return b ? `<div class="slip-bar">${b}</div>` : ''; };
 // Просмотр матча живёт в своём контейнере рядом с карточкой: её перерисовка не трогает площадку. Код загружается при первом открытии
 let center = null, opening = 0;
@@ -73,15 +76,19 @@ async function watch(play) {
   host.innerHTML = ''; center = lib.createCenter(host); center.onSpoil = () => show(); center.update(m, stale); if (ui.part === 'watch') center.resume(); if (play) center.seek(play); show();
 }
 const unwatch = () => { opening++; center?.close(); center = null; };
+let clips = null; // видео: тоже рядом с карточкой, чтобы обновление счёта не прерывало ролик
+const unclip = () => { clips?.close(); clips = null; };
 function show(top = false) {
   if (m && !partsNow().some(([k]) => k === ui.part)) ui.part = partsNow().find(([k]) => k !== 'watch')[0];
   const live = m && ui.part === 'watch'; box().classList.toggle('watch', Boolean(live));
-  if (!box().querySelector('#center')) box().innerHTML = '<div id="face"></div><div id="center" hidden></div>';
+  if (!box().querySelector('#center')) box().innerHTML = '<div id="face"></div><div id="center" hidden></div><div id="clips" hidden></div>';
   box().querySelector('#center').hidden = !live; if (!live) center?.pause();
+  const film = Boolean(m) && ui.part === 'clips'; box().querySelector('#clips').hidden = !film;
+  if (film) { const key = id, load = slip.videos; clips ??= createClips(box().querySelector('#clips'), () => load(key)); clips.open(); } else clips?.hide();
   const wrap = box(), el = wrap.querySelector('#face'), y = wrap.scrollTop, h = wrap.scrollHeight, x = el.querySelector('.scroll')?.scrollLeft ?? 0, typing = document.activeElement?.id === 'prop-query', reading = ui.part === 'plays' && y > 320;
   el.innerHTML = `<div class="page"><button class="link close" data-close aria-label="${tr('Закрыть')}">✕</button>${!m ? `<h2 id="match-name" class="sr">${tr('Матч')}</h2><p class="empty">${stale ? tr('Не получилось загрузить матч. Скоро попробуем ещё раз.') : tr('Загружаем…')}</p>`
     : `<h2 id="match-name" class="sr">${esc(m.home.name)} – ${esc(m.away.name)}</h2>${live ? `<p class="mc-names">${logo(m.home, 26)}${esc(m.home.name)} – ${esc(m.away.name)}${logo(m.away, 26)}</p>` : head()}${stale && !live ? none(tr('Связь с ESPN пропала, данные могли устареть.')) : ''}
-      ${partsNow().length > 1 ? segment('part', ui.part, partsNow().map(([k, [n]]) => [k, n]), tr('Что показать о матче')) : `<h3 class="solo">${tr('Ставки на игроков')}</h3>`}${live ? '' : `<div class="match-part">${PARTS[ui.part][1]()}</div><p class="note">${tr`Данные ESPN${m.state === 'in' ? tr(', обновляются сами') : ''}.`}</p>${bar()}`}`}</div>`;
+      ${partsNow().length > 1 ? segment('part', ui.part, partsNow().map(([k, [n]]) => [k, n]), tr('Что показать о матче')) : `<h3 class="solo">${tr('Ставки на игроков')}</h3>`}${live || film ? '' : `<div class="match-part">${PARTS[ui.part][1]()}</div><p class="note">${tr`Данные ESPN${m.state === 'in' ? tr(', обновляются сами') : ''}.`}</p>${bar()}`}`}</div>`;
   const scroll = el.querySelector('.scroll'); if (scroll) scroll.scrollLeft = x;
   if (m && ui.part === 'charts') drawAll();
   if (typing) { const q = el.querySelector('#prop-query'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); }
@@ -109,17 +116,17 @@ export function refreshMatch() { if (id) show(); }
 export const closeMatch = () => box().close();
 export function openMatch(gameId, hooks) {
   if (!/^\d+$/.test(gameId)) return;
-  unwatch(); id = gameId; m = null; stale = false; P = undefined; slip = hooks;
+  unwatch(); unclip(); id = gameId; m = null; stale = false; P = undefined; slip = hooks;
   ui = { part: 'plays', props: playersUi(), period: null, what: 'all', side: 'home', shots: 'home' };
   show(true);
   if (!box().open) box().showModal();
   load();
 }
-box().addEventListener('close', () => { id = null; clearTimeout(timer); unwatch(); box().classList.remove('watch'); });
+box().addEventListener('close', () => { id = null; clearTimeout(timer); unwatch(); unclip(); box().classList.remove('watch'); });
 box().addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (e.target === box() || b && 'close' in b.dataset) return box().close();
-  if (!b || !m || b.closest('#center')) return;
+  if (!b || !m || b.closest('#center, #clips')) return;
   const d = b.dataset, u = ui.props;
   if (d.watch) { ui.part = 'watch'; show(true); watch(d.watch); return; }
   if (d.prop && P) {

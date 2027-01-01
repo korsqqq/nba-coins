@@ -11,6 +11,7 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), p = decodeURIComponent(u.pathname);
   try {
     if (p === '/save' && req.method === 'POST' && process.env.SAVE && /^[\w.-]+$/.test(u.searchParams.get('name') ?? '')) { const c = []; req.on('data', (b) => c.push(b)).on('end', () => { fs.writeFileSync(path.join(process.env.SAVE, u.searchParams.get('name')), Buffer.concat(c)); send(res, 'ok'); }); return; }
+    if (p === '/videos') return send(res, JSON.stringify((process.env.VIDEOS ? JSON.parse(fs.readFileSync(process.env.VIDEOS)) : {})[u.searchParams.get('game')] ?? []));
     if (p === '/log') return send(res, JSON.stringify(log));
     if (p.startsWith('/espn/')) {
       log.push([Date.now(), p.split('/').at(-1), u.searchParams.get('event')]); const team = p.match(/teams\/(\d+)\/roster/)?.[1];
@@ -20,7 +21,7 @@ http.createServer((req, res) => {
     }
     if (p === '/') { real = u.searchParams.has('real'); const id = u.searchParams.get('game') ?? '401910210', q = u.searchParams; if (q.has('from')) runs.set(id, { t0: Date.now(), from: Number(q.get('from')), rate: Number(q.get('rate') ?? 1), off: q.get('off')?.split('-').map(Number), fix: Number(q.get('fix') ?? 0) }); else runs.delete(id);
       return send(res, fs.readFileSync(path.join(pub, 'index.html'), 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, (t) => t.replace('connect-src', "connect-src 'self'")).replace('src="app.js"', 'src="/demo.js"'), 'html'); }
-    if (p === '/demo.js') return send(res, `import { openMatch } from './views/match.js'; const q = new URLSearchParams(location.search), open = (id) => openMatch(id, { picks: () => [], bar: () => '', props: async () => null, choose() {}, swap() {}, keep() {}, open() {} }); window.openMatch = open; open(q.get('game') ?? '401910210'); document.querySelector('#match').addEventListener('close', () => { document.querySelector('#app').innerHTML = '<p class="empty"><button class="primary">Match</button></p>'; document.querySelector('#app button').onclick = () => open(q.get('game') ?? '401910210'); });`, 'js');
+    if (p === '/demo.js') return send(res, `import { openMatch } from './views/match.js'; const q = new URLSearchParams(location.search), open = (id) => openMatch(id, { picks: () => [], bar: () => '', props: async () => null, videos: (g) => fetch('/videos?game=' + g).then((r) => r.json()), choose() {}, swap() {}, keep() {}, open() {} }); window.openMatch = open; open(q.get('game') ?? '401910210'); document.querySelector('#match').addEventListener('close', () => { document.querySelector('#app').innerHTML = '<p class="empty"><button class="primary">Match</button></p>'; document.querySelector('#app button').onclick = () => open(q.get('game') ?? '401910210'); });`, 'js');
     const f = path.join(pub, p); if (!f.startsWith(pub) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 'not found', 'text/plain', 404); let b = fs.readFileSync(f); if (p === '/nba.js' && !real) b = b.toString().replace("'https://site.api.espn.com/apis/'", "'/espn/'"); return send(res, b, path.extname(f).slice(1));
   } catch (e) { send(res, String(e), 'text/plain', 500); }
 }).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`));

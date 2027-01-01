@@ -300,6 +300,24 @@ button.person:hover b { color: var(--link); }
 .scroll td:last-child { font-weight: 400; }
 .page dl { columns: 1; }
 
+/* видео матча */
+#clips { padding: 0 20px 24px; }
+#clips h3 { margin: 20px 0 10px; }
+.clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 46%), 1fr)); gap: 16px 12px; margin: 0; padding: 0; list-style: none; }
+.clips button { display: grid; gap: 4px; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.clips b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 14px; line-height: 1.35; font-weight: 600; }
+.clips small { color: var(--muted); font-size: 13px; }
+.clip-pic { position: relative; display: block; aspect-ratio: 16 / 9; margin-bottom: 4px; border-radius: 12px; overflow: hidden; background: var(--card); }
+.clip-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.clip-pic i { position: absolute; left: 8px; bottom: 8px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--ink); }
+.clips button:hover .clip-pic i { background: var(--hover); }
+.clips [aria-current] .clip-pic { outline: 3px solid var(--accent); outline-offset: 2px; }
+.clip-play { padding-top: 16px; scroll-margin-top: 8px; }
+.clip-play iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
+.clip-play.tall iframe { width: auto; max-width: 100%; height: min(72dvh, 640px); aspect-ratio: 9 / 16; margin: 0 auto; }
+.clip-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.clip-bar b { min-width: 0; overflow-wrap: anywhere; } .clip-bar button { flex: none; }
+
 /* карточка матча. Цвета хозяев и гостей те же, что в chart.js */
 .more { display: block; margin: 16px auto 0; text-align: center; }
 .result .more { background: var(--fill); }

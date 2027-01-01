@@ -36,7 +36,7 @@ function scan(src, keys = []) {
   code();
   return { keys, rest };
 }
-const files = ['public/', 'public/views/'].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.js') && f !== 'i18n.js').map((f) => d + f));
+const files = ['public/', 'public/views/', 'public/center/'].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.js') && f !== 'i18n.js').map((f) => d + f));
 const found = files.map((f) => ({ f, ...scan(fs.readFileSync(f, 'utf8')) }));
 const used = new Set([...found.flatMap((x) => x.keys), 'Язык']);
 const core = fs.readFileSync('supabase/1_core.sql', 'utf8');

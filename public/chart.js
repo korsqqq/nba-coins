@@ -38,7 +38,8 @@ export function drawChart(el, S, users) {
 
 // Ход матча: выше середины ведут хозяева, ниже гости. val возвращает число со знаком или null
 const SIDE = { home: '#3d97f5', away: '#ee7430' }; // те же цвета в style.css
-export function drawFlow(el, m, val, kind) {
+// o.at: секунда матча, которую отметить; o.pick(событие): нажали на график
+export function drawFlow(el, m, val, kind, o = {}) {
   const W = el.clientWidth, H = 210, L = 36, R = 8, T = 8, B = 24;
   if (!W) return;
   const pts = m.plays.map((p) => ({ p, at: p.at, v: val(p) })).filter((d) => d.v !== null).sort((a, b) => a.at - b.at);
@@ -52,10 +53,12 @@ export function drawFlow(el, m, val, kind) {
   for (const q of pts) d += kind === 'wp' ? `L${x(q.at)},${y(q.v)}` : `H${x(q.at)}V${y(q.v)}`;
   const area = `${d}V${mid}Z`, half = (w, top, h) => `<clipPath id="${kind}-${w}"><rect x="0" y="${top}" width="${W}" height="${h}"/></clipPath><g clip-path="url(#${kind}-${w})"><path d="${area}" fill="${SIDE[w]}" fill-opacity=".28"/><path d="${d}" fill="none" stroke="${SIDE[w]}" stroke-width="2" stroke-linejoin="round"/></g>`;
   const say = (v) => (!v ? tr('поровну') : `${v > 0 ? m.home.name : m.away.name}: ${kind === 'wp' ? `${Math.round(50 + Math.abs(v))}%` : `+${Math.abs(v)}`}`);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tr`${kind === 'wp' ? tr('Вероятность победы') : tr('Отрыв в счёте')} по ходу матча. Сейчас ${esc(say(end.v))}`}">${g}${half('home', 0, mid)}${half('away', mid, H - mid)}<line class="cross" y1="${T}" y2="${H - B}" stroke="#b4bfec" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tr`${kind === 'wp' ? tr('Вероятность победы') : tr('Отрыв в счёте')} по ходу матча. Сейчас ${esc(say(end.v))}`}">${g}${half('home', 0, mid)}${half('away', mid, H - mid)}${o.at !== undefined ? `<line x1="${x(o.at)}" x2="${x(o.at)}" y1="${T}" y2="${H - B}" style="stroke:var(--text)" stroke-width="2"/>` : ''}<line class="cross" y1="${T}" y2="${H - B}" stroke="#b4bfec" visibility="hidden"/></svg><div class="tip" hidden></div>`;
   const tip = $('.tip', el), cross = $('.cross', el);
+  const near = (e) => { const px = e.clientX - el.getBoundingClientRect().left; return pts.reduce((a, b) => (Math.abs(x(b.at) - px) <= Math.abs(x(a.at) - px) ? b : a)); };
+  if (o.pick) { el.style.cursor = 'pointer'; el.onclick = (e) => o.pick(near(e).p); }
   el.onpointermove = el.onpointerdown = (e) => {
-    const px = e.clientX - el.getBoundingClientRect().left, q = pts.reduce((a, b) => (Math.abs(x(b.at) - px) <= Math.abs(x(a.at) - px) ? b : a));
+    const q = near(e);
     cross.setAttribute('x1', x(q.at)); cross.setAttribute('x2', x(q.at)); cross.setAttribute('visibility', 'visible');
     tip.hidden = false;
     tip.innerHTML = `<div>${q.p.period <= 4 ? tr`${q.p.period}-я четверть` : tr('Овертайм')}, ${esc(q.p.clock)}</div><div><b>${esc(say(q.v))}</b></div><div class="num">${tr`счёт ${q.p.home}:${q.p.away}`}</div>`;
@@ -64,10 +67,11 @@ export function drawFlow(el, m, val, kind) {
   el.onpointerleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
 }
 // Половина площадки в футах, кольцо в точке (25, 0), щит внизу. Броски со своей половины не помещаются
-export function court(shots, who) {
+// o.active: выделить бросок, o.color: цвет попаданий. С ними отметки можно нажимать (data-ev)
+export function court(shots, who, o = null) {
   const Y = (v) => 36 - v, dots = shots.filter((p) => p.shot.y <= 34);
-  const mark = (p) => { const cx = Math.min(49, Math.max(1, p.shot.x)), cy = Y(p.shot.y), title = `<title>${esc(p.text)}</title>`;
-    return p.scored ? `<circle cx="${cx}" cy="${cy}" r=".85" fill="${SIDE[who]}" style="stroke:var(--card)" stroke-width=".25">${title}</circle>` : `<path d="M${cx - 0.6},${cy - 0.6}l1.2,1.2m0,-1.2l-1.2,1.2" style="stroke:var(--muted)" stroke-width=".3" stroke-linecap="round" fill="none">${title}</path>`; };
+  const mark = (p) => { const cx = Math.min(49, Math.max(1, p.shot.x)), cy = Y(p.shot.y), title = `<title>${esc(p.text)}</title>`, tap = (s) => (o ? `<g data-ev="${esc(p.id)}" style="cursor:pointer"><circle cx="${cx}" cy="${cy}" r="${p.id === o.active ? 1.7 : 1.3}" fill="${p.id === o.active ? 'var(--text)' : 'transparent'}" fill-opacity=".35"/>${s}</g>` : s);
+    return tap(p.scored ? `<circle cx="${cx}" cy="${cy}" r=".85" fill="${o?.color ?? SIDE[who]}" style="stroke:var(--card)" stroke-width=".25">${title}</circle>` : `<path d="M${cx - 0.6},${cy - 0.6}l1.2,1.2m0,-1.2l-1.2,1.2" style="stroke:var(--muted)" stroke-width=".3" stroke-linecap="round" fill="none">${title}</path>`); };
   return `<svg class="court" viewBox="-.5 1 51 41" role="img" aria-label="${tr`Карта бросков: ${shots.filter((p) => p.scored).length} попаданий из ${shots.length}`}"><g fill="none" style="stroke:var(--edge)" stroke-width=".25">
     <path d="M0,1.5V41.25H50V1.5M17,41.25V${Y(13.75)}H33V41.25M3,41.25V${Y(8.95)}A23.75,23.75 0 0 1 47,${Y(8.95)}V41.25M22,40H28"/><circle cx="25" cy="${Y(13.75)}" r="6"/><circle cx="25" cy="36" r=".75"/></g>
     ${dots.filter((p) => !p.scored).map(mark).join('')}${dots.filter((p) => p.scored).map(mark).join('')}</svg>`;

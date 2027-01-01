@@ -27,7 +27,7 @@ function feed() {
   const list = m.plays.filter((p) => p.period === now && (ui.what === 'all' || p.scored)).reverse();
   const by = { [m.home.id]: m.home, [m.away.id]: m.away };
   return `<div class="filters">${segment('period', now, periods.map((n) => [n, n <= 4 ? tr`${n}-я` : periodName(n)]), tr('Четверть'))}${segment('what', ui.what, [['all', tr('Все события')], ['score', tr('Только очки')]], tr('Какие события'))}</div>
-    ${list.length ? `<ol class="rows plays">${list.map((p) => `<li${p.scored ? ' class="scored"' : ''}><span class="num">${esc(p.clock)}</span>${logo(by[p.team], 24) || '<i></i>'}<span>${esc(p.text)}</span>${p.scored ? `<b class="num">${p.home}:${p.away}</b>` : ''}</li>`).join('')}</ol>` : none(tr('В этой четверти очков пока нет.'))}`;
+    ${list.length ? `<ol class="rows plays">${list.map((p) => `<li${p.scored ? ' class="scored"' : ''}><span class="num">${esc(p.clock)}</span>${logo(by[p.team], 24) || '<i></i>'}<span>${esc(p.text)}</span>${p.scored ? `<b class="num">${p.home}:${p.away}</b>` : '<b></b>'}<button class="see" data-watch="${esc(p.id)}" aria-label="${tr('Показать эпизод')}" title="${tr('Показать эпизод')}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></button></li>`).join('')}</ol>` : none(tr('В этой четверти очков пока нет.'))}`;
 }
 const COLS = [tr('Мин'), tr('Очки'), tr('Подб'), tr('Пер'), tr('С игры'), tr('3-очк'), tr('Штраф'), tr('Перехв'), tr('Блок'), tr('Потери'), tr('Фолы'), '+/−'];
 function players(t) {
@@ -57,21 +57,35 @@ function charts() {
       <p class="note">${tr`Двухочковые ${made(shots.filter((p) => !p.shot.three))}, трёхочковые ${made(shots.filter((p) => p.shot.three))}. Кольцо внизу, штрафные не показаны.`}</p>` : none(tr('Бросков пока не было.'))}</section>`;
 }
 const ctx = () => ({ P, ui: ui.props, picks: slip.picks(), game: id, home: m.home, away: m.away });
-const PARTS = { players: [tr('Игроки'), () => playersView(ctx())], plays: [tr('Ход игры'), feed], stats: [tr('Статистика'), stats], charts: [tr('Графики'), charts] };
+const PARTS = { watch: [tr('Смотреть'), () => ''], players: [tr('Игроки'), () => playersView(ctx())], plays: [tr('Ход игры'), feed], stats: [tr('Статистика'), stats], charts: [tr('Графики'), charts] };
 
 // до матча есть только ставки на игроков, после начала они закрыты
 const partsNow = () => Object.entries(PARTS).filter(([k]) => (k === 'players') === (m.state === 'pre'));
 const bar = () => { const b = m?.state === 'pre' ? slip.bar() : ''; return b ? `<div class="slip-bar">${b}</div>` : ''; };
+// Просмотр матча живёт в своём контейнере рядом с карточкой: её перерисовка не трогает площадку. Код загружается при первом открытии
+let center = null, opening = 0;
+async function watch(play) {
+  const key = id, n = ++opening; if (center) { center.update(m, stale); center.resume(); if (play) center.seek(play); return; }
+  box().querySelector('#center').innerHTML = `<p class="empty">${tr('Загружаем…')}</p>`;
+  const lib = await import('../center/center.js').catch(() => null);
+  if (id !== key || n !== opening || center) return; const host = box().querySelector('#center'); if (!host) return;
+  if (!lib) { host.innerHTML = `<p class="empty">${tr('Не получилось загрузить просмотр. Обнови страницу.')}</p>`; return; }
+  host.innerHTML = ''; center = lib.createCenter(host); center.onSpoil = () => show(); center.update(m, stale); if (ui.part === 'watch') center.resume(); if (play) center.seek(play); show();
+}
+const unwatch = () => { opening++; center?.close(); center = null; };
 function show(top = false) {
-  if (m && !partsNow().some(([k]) => k === ui.part)) ui.part = partsNow()[0][0];
-  const el = box(), y = el.scrollTop, h = el.scrollHeight, x = el.querySelector('.scroll')?.scrollLeft ?? 0, typing = document.activeElement?.id === 'prop-query', reading = ui.part === 'plays' && y > 320;
+  if (m && !partsNow().some(([k]) => k === ui.part)) ui.part = partsNow().find(([k]) => k !== 'watch')[0];
+  const live = m && ui.part === 'watch'; box().classList.toggle('watch', Boolean(live));
+  if (!box().querySelector('#center')) box().innerHTML = '<div id="face"></div><div id="center" hidden></div>';
+  box().querySelector('#center').hidden = !live; if (!live) center?.pause();
+  const wrap = box(), el = wrap.querySelector('#face'), y = wrap.scrollTop, h = wrap.scrollHeight, x = el.querySelector('.scroll')?.scrollLeft ?? 0, typing = document.activeElement?.id === 'prop-query', reading = ui.part === 'plays' && y > 320;
   el.innerHTML = `<div class="page"><button class="link close" data-close aria-label="${tr('Закрыть')}">✕</button>${!m ? `<h2 id="match-name" class="sr">${tr('Матч')}</h2><p class="empty">${stale ? tr('Не получилось загрузить матч. Скоро попробуем ещё раз.') : tr('Загружаем…')}</p>`
-    : `<h2 id="match-name" class="sr">${esc(m.home.name)} – ${esc(m.away.name)}</h2>${head()}${stale ? none(tr('Связь с ESPN пропала, данные могли устареть.')) : ''}
-      ${partsNow().length > 1 ? segment('part', ui.part, partsNow().map(([k, [n]]) => [k, n]), tr('Что показать о матче')) : `<h3 class="solo">${tr('Ставки на игроков')}</h3>`}<div class="match-part">${PARTS[ui.part][1]()}</div><p class="note">${tr`Данные ESPN${m.state === 'in' ? tr(', обновляются сами') : ''}.`}</p>${bar()}`}</div>`;
+    : `<h2 id="match-name" class="sr">${esc(m.home.name)} – ${esc(m.away.name)}</h2>${live ? `<p class="mc-names">${logo(m.home, 26)}${esc(m.home.name)} – ${esc(m.away.name)}${logo(m.away, 26)}</p>` : head()}${stale && !live ? none(tr('Связь с ESPN пропала, данные могли устареть.')) : ''}
+      ${partsNow().length > 1 ? segment('part', ui.part, partsNow().map(([k, [n]]) => [k, n]), tr('Что показать о матче')) : `<h3 class="solo">${tr('Ставки на игроков')}</h3>`}${live ? '' : `<div class="match-part">${PARTS[ui.part][1]()}</div><p class="note">${tr`Данные ESPN${m.state === 'in' ? tr(', обновляются сами') : ''}.`}</p>${bar()}`}`}</div>`;
   const scroll = el.querySelector('.scroll'); if (scroll) scroll.scrollLeft = x;
   if (m && ui.part === 'charts') drawAll();
   if (typing) { const q = el.querySelector('#prop-query'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); }
-  el.scrollTop = top ? 0 : reading ? y + el.scrollHeight - h : y; // новые события сверху не сдвигают то, что читают
+  wrap.scrollTop = top ? 0 : reading ? y + wrap.scrollHeight - h : y; // новые события сверху не сдвигают то, что читают
 }
 function drawAll() {
   const [a, b] = [box().querySelector('[data-chart=lead]'), box().querySelector('[data-chart=wp]')];
@@ -83,9 +97,11 @@ async function load() {
   const key = id;
   if (!document.hidden || !m) {
     const before = JSON.stringify([m, stale, P]);
-    try { const r = await nba.match(key); if (id !== key) return; m = r; stale = false; } catch { if (id !== key) return; stale = true; }
+    const first = !m;
+    try { const r = await nba.match(key); if (id !== key) return; m = r; stale = false; if (first && m.state === 'in') ui.part = 'watch'; } catch { if (id !== key) return; stale = true; }
     if (m?.state === 'pre') { const r = await slip.props(key).catch(() => null); if (id !== key) return; P = r ?? P ?? null; }
     if (JSON.stringify([m, stale, P]) !== before) show();
+    if (ui.part === 'watch' && m && m.state !== 'pre') watch(); else center?.update(m, stale);
   }
   if (id === key && m?.state !== 'post') timer = setTimeout(load, m?.state === 'pre' ? 60e3 : EVERY);
 }
@@ -93,18 +109,19 @@ export function refreshMatch() { if (id) show(); }
 export const closeMatch = () => box().close();
 export function openMatch(gameId, hooks) {
   if (!/^\d+$/.test(gameId)) return;
-  id = gameId; m = null; stale = false; P = undefined; slip = hooks;
+  unwatch(); id = gameId; m = null; stale = false; P = undefined; slip = hooks;
   ui = { part: 'plays', props: playersUi(), period: null, what: 'all', side: 'home', shots: 'home' };
   show(true);
   if (!box().open) box().showModal();
   load();
 }
-box().addEventListener('close', () => { id = null; clearTimeout(timer); });
+box().addEventListener('close', () => { id = null; clearTimeout(timer); unwatch(); box().classList.remove('watch'); });
 box().addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (e.target === box() || b && 'close' in b.dataset) return box().close();
-  if (!b || !m) return;
+  if (!b || !m || b.closest('#center')) return;
   const d = b.dataset, u = ui.props;
+  if (d.watch) { ui.part = 'watch'; show(true); watch(d.watch); return; }
   if (d.prop && P) {
     const [player, market, side, line] = d.prop.split('|'), l = P.lines.find((x) => x.player === player && x.market === market && x.side === side && String(x.line ?? '') === line);
     if (l) slip.choose({ gameId: id, player, name: P.players.find((x) => x.id === player)?.name, market, side, line: l.line, odds: l.odds, live: false });
@@ -124,6 +141,7 @@ box().addEventListener('click', (e) => {
   // последняя четверть выбирается как «текущая»: когда начнётся новая, лента перейдёт на неё
   ui[k] = k === 'period' ? (Number(v) === Math.max(...m.plays.map((p) => p.period)) ? null : Number(v)) : v;
   show();
+  if (k === 'part' && v === 'watch') watch();
 });
 box().addEventListener('input', (e) => { if (e.target.id === 'prop-query') { ui.props.query = e.target.value; box().querySelector('#prop-list').innerHTML = playersList(ctx()); } });
 box().addEventListener('change', (e) => { if (e.target.id === 'prop-market') { ui.props.market = e.target.value; show(); } });

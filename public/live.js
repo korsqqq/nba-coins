@@ -71,8 +71,9 @@ export function parseMatch(j) {
     return { id: String(p.id), period: n, clock, at: start(n) + Math.min(len, Math.max(0, len - secs(clock))), text: playText(p), team: p.team ? String(p.team.id) : null, home: p.homeScore, away: p.awayScore,
       scored: Boolean(p.scoringPlay), points: p.scoreValue ?? 0, wp: wp.get(String(p.id)) ?? null, shot: shot ? { x: q.x, y: q.y, three: p.pointsAttempted === 3 || (p.scoringPlay && p.scoreValue === 3) } : null };
   });
-  return { state: st.type.state, name: st.type.name, period: st.period ?? 0, clock: st.displayClock ?? '', home: side('home'), away: side('away'), plays,
+  const m = { state: st.type.state, name: st.type.name, period: st.period ?? 0, clock: st.displayClock ?? '', home: side('home'), away: side('away'), plays,
     length: start(Math.max(4, st.period ?? 0, ...plays.map((p) => p.period)) + 1) };
+  return Object.defineProperty(m, 'raw', { value: j }); // исходный ответ для Match Center; в сравнение и JSON не попадает
 }
 export const matchStatus = (m) => (m.state === 'pre' ? tr('Ещё не начался') : m.state === 'post' ? tr`Завершён${m.period > 4 ? tr(', овертайм') : ''}` : m.name === 'STATUS_HALFTIME' ? tr('Большой перерыв')
   : m.name === 'STATUS_END_PERIOD' || /^0?0?:?0?0(\.0)?$/.test(m.clock) ? tr`Конец: ${periodName(m.period).toLowerCase()}` : `${periodName(m.period)}, ${m.clock}`);

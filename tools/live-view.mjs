@@ -1,0 +1,11 @@
+// Каким ответ ESPN был бы в середине матча: только события, случившиеся к этому времени, счёт и статистика на тот же момент
+const secs = (c) => { const [a, b] = String(c ?? '0').split(':'); return b === undefined ? Number(a) || 0 : a * 60 + Number(b); };
+export function walls(raw) { let w = 0; return raw.plays.map((p) => (w = Math.max(w, Date.parse(p.wallclock) || w))); }
+export const gameSec = (p) => { const q = p.period.number; return (q <= 4 ? q * 720 : 2880 + (q - 4) * 300) - secs(p.clock.displayValue); };
+// from: секунда матча, с которой начали; seconds: сколько прошло; now: сдвигает wallclock к настоящему времени
+export function liveView(raw, { from = 0, seconds = 0, now = 0, rate = 1, fix = false, lag = 25 } = {}) {
+  const w = walls(raw), k = Math.max(0, raw.plays.findLastIndex((p) => gameSec(p) <= from)), at = w[k] + seconds * 1000, done = at > w.at(-1) + 60e3, plays = raw.plays.filter((_, i) => w[i] <= at).map((p, i) => ({ ...p, ...(now ? { wallclock: new Date(now - lag * 1000 - (at - w[i]) / rate).toISOString() } : {}) })), last = plays.at(-1);
+  if (fix) { const i = plays.findLastIndex((p, n) => n < plays.length - 3 && p.shootingPlay && p.scoringPlay && p.scoreValue === 2); if (i >= 0) plays[i] = { ...plays[i], text: plays[i].text.replace('makes', 'makes (corrected)'), coordinate: { x: 25, y: 12 } }; }
+  const c = raw.header.competitions[0], state = done ? 'post' : 'in', q = last?.period.number ?? 1, ended = /^End/.test(last?.type.text ?? ''), name = done ? 'STATUS_FINAL' : ended ? (q === 2 ? 'STATUS_HALFTIME' : 'STATUS_END_PERIOD') : 'STATUS_IN_PROGRESS', sum = (side) => { const r = []; let was = 0; for (let n = 1; n <= q; n++) { const e = plays.findLast((p) => p.period.number === n), v = e?.[side] ?? was; r.push({ displayValue: String(v - was) }); was = v; } return r; };
+  const ids = new Set(plays.map((p) => String(p.id))); return { ...raw, plays, winprobability: (raw.winprobability ?? []).filter((x) => ids.has(String(x.playId))), header: { ...raw.header, competitions: [{ ...c, status: { period: q, displayClock: last?.clock.displayValue ?? '12:00', type: { state, name, completed: done } }, competitors: c.competitors.map((t) => { const s = t.homeAway === 'home' ? 'homeScore' : 'awayScore'; return { ...t, score: String(last?.[s] ?? 0), linescores: sum(s) }; }) }] } };
+}

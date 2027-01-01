@@ -89,7 +89,7 @@
   .mc-side { border-radius: 0; height: 520px; }
 }
 /* тёмный цвет команды на тёмном фоне: светлый контур */
-.mc-side g[data-ev] circle:nth-of-type(2) { stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mc-side g[data-ev] circle:nth-of-type(2) { stroke: var(--text) !important; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 /* телефон на боку: площадка занимает экран, управление поверх */
 @media (max-height: 520px) and (orientation: landscape) {
   .mc-names { display: none; } #match.watch #face .page { padding: 0 12px; } #match.watch .page > .segment { margin: 6px 52px 4px 0; } #match.watch .page .close { position: absolute; top: 6px; right: 12px; margin: 0; } .mc-main { position: relative; } .mc-stage { min-height: 0; max-height: none; aspect-ratio: auto; height: calc(100dvh - 166px); } .mc:not(.wide) .mc-ctl { position: sticky; bottom: 0; z-index: 6; padding: 6px 0; background: var(--bg); } .mc:not(.wide) .mc-top { position: sticky; top: 0; z-index: 6; } .mc.wide .mc-stage { height: auto; } .mc.wide .mc-info, .mc.wide .mc-top { display: none; } .mc.wide .mc-line { height: 44px; } .mc.wide .mc-line svg { height: 20px; inset: 6px 0 16px; } .mc.wide { gap: 4px; } .mc.wide .mc-main { gap: 5px; } .mc.wide .mc-ctl button { height: 38px; }

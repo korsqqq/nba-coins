@@ -10,6 +10,7 @@ import { buildFeed, diffFeed, statsAt, periodStart, periodLen } from './feed.js'
 import { script2d, gameSpan, lastAt } from './script.js';
 import { makePlayer } from './player.js';
 import { createArena2D, accents } from './arena2d.js';
+import { createPause } from './pause.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), SPEEDS = [0.5, 1, 2, 5, 10], KEY = 'nba-center';
 const ICON = { play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>', pause: '<path d="M8.5 6v12M15.5 6v12" stroke-width="3.2"/>', prev: '<path d="M18 6v12l-9-6zM6 6v12"/>', next: '<path d="M6 6v12l9-6zM18 6v12"/>', again: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5"/>', set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>' };
 const icon = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -29,12 +30,12 @@ export function createCenter(root) {
     <div class="mc-top"><div class="mc-seg" role="group" aria-label="${tr('Как показывать')}"><button data-mc="mode:2d">2D</button><button data-mc="mode:3d">3D</button></div><div class="mc-seg" role="group" aria-label="${tr('Что показывать')}"><button data-mc="show:full">${tr('Полный матч')}</button><button data-mc="show:key">${tr('Главное')}</button></div><button class="mc-live" data-mc="live"><i></i>LIVE</button></div>
     <div class="mc-stage"><canvas class="mc-flat" role="img" aria-label="${tr('Площадка: броски и события матча')}"></canvas><div class="mc-deep" hidden></div>
       <div class="mc-bug"><span class="t"></span><b class="num s0">0</b><span class="c"><b class="num"></b><small></small></span><b class="num s1">0</b><span class="t"></span></div>
-      <div class="mc-state" role="status"></div><div class="mc-real" hidden></div><div class="mc-banner" role="status" aria-live="polite"></div><div class="mc-over" hidden></div><div class="mc-menu" hidden></div></div>
+      <div class="mc-pause" hidden></div><div class="mc-state" role="status"></div><div class="mc-real" hidden></div><div class="mc-banner" role="status" aria-live="polite"></div><div class="mc-over" hidden></div><div class="mc-menu" hidden></div></div>
     <div class="mc-info"><div class="mc-card"></div><p class="mc-note"></p></div>
     <div class="mc-line" role="slider" tabindex="0" aria-label="${tr('Время матча')}" aria-valuemin="0"><svg preserveAspectRatio="none" viewBox="0 0 1000 60" aria-hidden="true"></svg><div class="mc-marks"></div><i class="mc-edge" hidden></i><i class="mc-head"></i><span class="mc-tip" hidden></span></div>
     <div class="mc-ctl"><button data-mc="prev" aria-label="${tr('Предыдущий эпизод')}" title="${tr('Предыдущий эпизод')}">${icon('prev')}</button><button data-mc="play" class="big"></button><button data-mc="next" aria-label="${tr('Следующий эпизод')}" title="${tr('Следующий эпизод')}">${icon('next')}</button><button data-mc="again" class="txt">${icon('again')}<span></span></button><span class="gap"></span><button data-mc="speed" class="txt num" aria-label="${tr('Скорость')}" title="${tr('Скорость')}"></button><button data-mc="menu" aria-expanded="false" aria-label="${tr('Настройки показа')}" title="${tr('Настройки показа')}">${icon('set')}</button><button data-mc="full" aria-label="${tr('Во весь экран')}" title="${tr('Во весь экран')}">${icon('full')}</button></div></div>
     <aside class="mc-side" aria-label="${tr('Подробности матча')}"><div class="mc-tabs" role="group" aria-label="${tr('Подробности матча')}">${[['plays', tr('События')], ['stats', tr('Игроки')], ['charts', tr('Графики')], ['shots', tr('Броски')]].map(([k, n]) => `<button data-mc="tab:${k}">${n}</button>`).join('')}</div><div class="mc-body"></div></aside></div>`;
-  const box = root.firstElementChild, $ = (s) => box.querySelector(s), stage = $('.mc-stage'), flat = $('.mc-flat'), deep = $('.mc-deep'), body = $('.mc-body'), line = $('.mc-line');
+  const box = root.firstElementChild, $ = (s) => box.querySelector(s), stage = $('.mc-stage'), flat = $('.mc-flat'), deep = $('.mc-deep'), body = $('.mc-body'), line = $('.mc-line'), rest = createPause($('.mc-pause'));
   const calm = () => document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches, phone = () => Math.min(innerWidth, innerHeight) < 560;
   const html = (el, s) => { if (el.mcHtml !== s) { el.mcHtml = s; el.innerHTML = s; } }, text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
   const P = makePlayer({ need: (q, ahead) => { if (P.mode === '3d') ask(q, !ahead); }, cut: (why) => { arena2?.cut(); if (why === 'replay') arena3?.again(); if (P.mode === '3d' && why !== 'seek') wipe(); } });
@@ -91,6 +92,8 @@ export function createCenter(root) {
     const sk = score.join(':'); if (S.score !== sk) { const was = S.score; S.score = sk; [0, 1].forEach((i) => { const n = $(`.s${i}`), up = Number(n.textContent) < score[i]; text(n, String(score[i])); if (up && was && !calm()) { n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); } }); }
     if (s) { text($('.mc-bug .c b'), clockOf(g, q)); text($('.mc-bug .c small'), periodName(q)); }
     if (force || ts - lastUi > 250 || S.phase !== P.phase + P.live + P.mode) { lastUi = ts; S.phase = P.phase + P.live + P.mode; state(x); sync(); }
+    // заставка паузы: только в прямом показе. 3D отстаёт от жизни на P.target секунд, и отсчёт отстаёт вместе с ним
+    const halt = P.live && m?.state === 'in' && !P.loop && P.phase !== 'load' && s; S.rest = halt ? rest.draw(feed, k, P.mode === '3d' ? P.target : 0) : (rest.hide(), false); stage.classList.toggle('rest', S.rest);
     const since = e && s ? P.t - s.ev[lastAt(s, P.t)].t : 99; card(e, since); banner(e, since, ts);
     drawLine(g); if (S.shown !== k || S.sideN !== S.feedN || force) { S.shown = k; S.sideN = S.feedN; sidePart(); }
   }
@@ -99,7 +102,7 @@ export function createCenter(root) {
     if (stale) [cls, t] = ['warn', tr('Нет связи с ESPN. Показываем последнее, продолжим сами.')]; else if (P.replaying()) [cls, t] = ['rep', tr('Повтор')]; else if (P.phase === 'load') t = tr('Готовим четверть…');
     else if (P.phase === 'wait' && live && P.idle < 9) [cls, t] = ['live', 'LIVE'];
     else if (P.phase === 'wait' && live) [cls, t] = ['wait', m.name === 'STATUS_HALFTIME' ? tr('Большой перерыв') : m.name === 'STATUS_END_PERIOD' || feed.events.at(-1)?.type === 'end' || x?.type === 'end' ? tr('Перерыв между четвертями') : feed.events.at(-1)?.type === 'timeout' ? tr('Тайм-аут. Ждём продолжения') : tr('Ждём следующее событие')];
-    else if (P.live) [cls, t] = ['live', d === null ? 'LIVE' : `LIVE · ${tr`задержка ${Math.round(d)} с`}`]; else if (live) t = tr('Запись. Матч ещё идёт'); else t = tr('Запись матча');
+    else if (P.live) [cls, t] = ['live', d === null || S.rest ? 'LIVE' : `LIVE · ${tr`задержка ${Math.round(d)} с`}`]; else if (live) t = tr('Запись. Матч ещё идёт'); else t = tr('Запись матча');
     el.className = `mc-state ${cls}`; text(el, t); const r = $('.mc-real'), show = live && !O.spoil && x; r.hidden = !show; if (show) html(r, `<small>${tr('Сейчас')}</small><b class="num">${m.home.score}:${m.away.score}</b><span>${esc(matchStatus(m))}</span>`);
     const o = $('.mc-over'), busy = P.phase === 'load' && P.mode === '3d'; o.hidden = !busy; if (busy) html(o, `<i class="mc-spin"></i><p>${tr('Расставляем игроков. Это займёт несколько секунд.')}</p><button class="chip" data-mc="mode:2d">${tr('Пока смотреть в 2D')}</button>`);
     text($('.mc-note'), P.mode === '3d' ? tr('Реконструкция по событиям ESPN. Перемещения игроков смоделированы.') : tr('Точки бросков от ESPN. Пунктиром показано условное место.'));
@@ -117,6 +120,7 @@ export function createCenter(root) {
   const TAG = { winner: () => tr('Победный бросок'), mile: (t) => tr`${t.n} очков в матче`, run: (t) => tr`Рывок ${t.n}:0`, lead: () => tr('Выходят вперёд'), hot: (t) => tr`Попаданий подряд: ${t.n}`, tie: () => tr('Счёт равный'), clutch: () => tr('Концовка!') }, ORDER = Object.keys(TAG);
   function banner(e, since, now) {
     if (S.ban === 'toast') { if (now < toastT) return; S.ban = ''; $('.mc-banner').className = 'mc-banner'; } let t = null, c = null, sub = '';
+    if (S.rest) e = null;
     if (e && since < (P.mode === '3d' ? 3.8 : 2.4) && !P.replaying()) {
       const sc = `${e.homeScore}:${e.awayScore}`; if (e.type === 'end') [t, sub] = [e.description, sc]; else if (e.type === 'over') [t, sub] = [tr('Конец матча'), sc]; else if (e.type === 'timeout') [t, sub] = [tr('Тайм-аут'), e.side >= 0 ? side2(e.side).name : '']; else if (e.type === 'review') t = e.description; else if (e.type === 'jump' && e.period > 4) t = periodName(e.period); else if (e.type === 'foul' && e.subtype !== 'personal' && e.subtype !== 'shooting' || e.type === 'misc') t = e.description;
       else if (O.fx && since > 0.15) { const g = [...e.tags].filter((x) => TAG[x.kind] && !(x.kind === 'winner' && O.spoil)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))[0]; if (g) { t = TAG[g.kind](g); const who = g.who ? feed.players.get(g.who) : null; c = col[who?.side ?? g.side]; sub = who ? who.name : g.kind === 'tie' ? sc : `${side2(g.side).name} · ${sc}`; } } if (t && !c && e.side >= 0) c = col[e.side];
@@ -174,7 +178,7 @@ export function createCenter(root) {
   const fsOff = () => { if (!document.fullscreenElement) box.classList.remove('wide'); }; document.addEventListener('fullscreenchange', fsOff);
   function act(k, v) {
     if (!feed?.periods.length && !['full', 'menu', 'mode'].includes(k)) return;
-    if (k === 'play') P.toggle(); else if (k === 'prev') P.step(-1); else if (k === 'next') P.step(1); else if (k === 'again') P.replay(); else if (k === 'live') P.goLive(); else if (k === 'speed') P.setSpeed(SPEEDS[(SPEEDS.indexOf(P.speed) + 1) % SPEEDS.length]); else if (k === 'full') full();
+    if (k === 'play') P.toggle(); else if (k === 'prev') P.step(-1); else if (k === 'next') P.step(1); else if (k === 'again') P.replay(); else if (k === 'live') P.goLive(); else if (k === 'pause') rest.toggle(); else if (k === 'speed') P.setSpeed(SPEEDS[(SPEEDS.indexOf(P.speed) + 1) % SPEEDS.length]); else if (k === 'full') full();
     else if (k === 'mode') setMode(v); else if (k === 'show') P.setShow(v); else if (k === 'menu') menu = !menu; else if (k === 'tab') { O.tab = v; save(); sideNow(); } else if (k === 'listq') { listQ = Number(v) === P.q ? null : Number(v); sideNow(); } else if (k === 'what') { O.what = v; save(); sideNow(); } else if (k === 'side') { side = Number(v); sideNow(); } else if (k === 'shots') { shotSide = v; shotPid = ''; sideNow(); } else if (k === 'shotq') { shotQ = v; sideNow(); }
     else if (k === 'set') { O[v] = !O[v]; save(); S.line = ''; if (v === 'spoil') { listQ = null; sideNow(); onSpoil?.(O.spoil); } } else if (k === 'view') { O.view = v; save(); arena2?.cut(); } else if (k === 'cam') { O.cam = v; save(); arena3?.setCam(v, O.pid); } else if (k === 'quality') { O.quality = v; save(); arena3?.setQuality(v); }
     sync(); drawMenu(); if (!P.playing) draw(0);
@@ -187,7 +191,7 @@ export function createCenter(root) {
   const keys = (e) => { if (!on || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select, textarea')) return; const onBtn = e.target.closest?.('button'); if (e.code === 'Space' && !onBtn) act('play'); else if (e.key === 'ArrowLeft') act('prev'); else if (e.key === 'ArrowRight') act('next'); else if (e.code === 'KeyR') act('again'); else if (e.code === 'KeyL' && P.canLive()) act('live'); else if (e.code === 'KeyF') act('full'); else return; e.preventDefault(); }; document.addEventListener('keydown', keys);
   sync();
   const api = { update, resume, pause, lost(v) { stale = v; }, seek(id) { if (feed) P.seekEvent(id); }, spoil: () => O.spoil, set onSpoil(f) { onSpoil = f; },
-    close() { alive = false; pause(); close3(); arena2?.dispose(); arena2 = null; ro.disconnect(); document.removeEventListener('fullscreenchange', fsOff); document.removeEventListener('keydown', keys); root.innerHTML = ''; feed = m = null; },
+    close() { alive = false; pause(); rest.close(); close3(); arena2?.dispose(); arena2 = null; ro.disconnect(); document.removeEventListener('fullscreenchange', fsOff); document.removeEventListener('keydown', keys); root.innerHTML = ''; feed = m = null; },
     debug: () => ({ P, feed, got, fps: Math.round(fps), frameMs: Number(frameMs.toFixed(2)), three: arena3?.info(), calc: engine?.stats }) };
   root.center = api; return api;
 }
